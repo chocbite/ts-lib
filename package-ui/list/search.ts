@@ -1,6 +1,7 @@
 import { Base, define_element } from "#base";
-import { state } from "@chocbite/ts-lib/state";
+import { state, type State, type StateOrVal } from "@chocbite/ts-lib/state";
 import "./search.scss";
+import type { ListColumnOptions } from "./types";
 
 /**A row that matches, with the cells the text was found in, which the list highlights
  * @template K the keys of the columns */
@@ -38,10 +39,13 @@ const value_of = (value: ListSearchValue) =>
 const text_of = (value: ListSearchValue) =>
   typeof value === "object" && value !== null ? value.text : value;
 
-/**Values of a row by column key, for ListSearchQuery.match */
+/**Values of a row by column key, for ListSearchQuery.match, a state by its value */
 export type ListSearchValues<K extends PropertyKey = PropertyKey> = {
-  readonly [C in K]?: ListSearchValue;
+  readonly [C in K]?: StateOrVal<ListSearchValue>;
 };
+
+/**Values by column key as the search compares them, without states */
+type Plain = { readonly [key: PropertyKey]: ListSearchValue };
 
 /**Operators of a condition on text, contains, does not contain, is the whole text, is not, starts or ends with it, all ignoring case */
 export type ListStringOperator =
@@ -126,7 +130,7 @@ export function list_filter_prune(
 function meets_all(
   mode: ListFilterMode,
   items: readonly ListFilterItem[],
-  values: ListSearchValues,
+  values: Plain,
 ): boolean {
   const met = (item: ListFilterItem): boolean =>
     list_is_group(item)
@@ -269,11 +273,12 @@ export interface ListSearchQuery {
   readonly filter: ListFilter;
   /**Whether values meet the conditions and have the text, giving the columns and the key text that have the text, ignoring case, undefined when not
    * The answer of a row can return it, the list then highlights the text, conditions are not highlighted, and it is truthy for a check like some
+   * A value or the key text can be a state, it is read by its value, while a row answers the list follows the states it gives and asks the row again when one changes
    * @param values values by column key, they can be of data that has no row, like sub rows that are not open, a condition of a column without a value is not met
    * @param key text of the key field */
   match<K extends PropertyKey>(
     values: ListSearchValues<K>,
-    key?: string,
+    key?: StateOrVal<string>,
   ): ListSearchFound<K> | undefined;
 }
 
@@ -283,6 +288,8 @@ export type ListSearchMode = "all" | "filter" | "hide";
 class Query implements ListSearchQuery {
   readonly text: string;
   readonly filter: ListFilter;
+  /**Reads a state given to match while a row answers, so the row follows it, see list_search_reading */
+  reader?: (source: State<unknown>) => unknown;
 
   constructor(text: string, filter: ListFilter) {
     this.text = text;
@@ -291,6 +298,32 @@ class Query implements ListSearchQuery {
 
   match<K extends PropertyKey>(
     values: ListSearchValues<K>,
+    key?: StateOrVal<string>,
+  ): ListSearchFound<K> | undefined {
+    const plain: { [key: PropertyKey]: ListSearchValue } = {};
+    for (const name in values) {
+      const value: unknown = values[name];
+      plain[name] = (
+        state.is.state(value) ? this.#read(value) : value
+      ) as ListSearchValue;
+    }
+    const text = state.is.state(key) ? this.#read(key) : key;
+    return this.match_plain<K>(
+      plain,
+      typeof text === "string" ? text : undefined,
+    );
+  }
+
+  /**The value of a state given to match, read by the row that answers, or else by its value now */
+  #read(source: State<unknown>): unknown {
+    if (this.reader) return this.reader(source);
+    const result = source.rsync ? source.get?.() : undefined;
+    return result?.ok ? result.value : undefined;
+  }
+
+  /**Match for values without states, see list_search_match */
+  match_plain<K extends PropertyKey>(
+    values: { readonly [C in K]?: ListSearchValue },
     key?: string,
   ): ListSearchFound<K> | undefined {
     const filter = this.filter;
@@ -308,6 +341,31 @@ class Query implements ListSearchQuery {
     }
     const in_key = key !== undefined && key.toLowerCase().includes(this.text);
     return columns.length || in_key ? { columns, key: in_key } : undefined;
+  }
+}
+
+/**Matches values without states, for the rows the list matches itself, so searching them does not look for states, see ListSearchQuery.match */
+export function list_search_match<K extends PropertyKey>(
+  query: ListSearchQuery,
+  values: { readonly [C in K]?: ListSearchValue },
+  key?: string,
+): ListSearchFound<K> | undefined {
+  return (query as Query).match_plain(values, key);
+}
+
+/**Runs the answer of a row with the states it gives to match read by read, so the row can follow them */
+export function list_search_reading<F>(
+  query: ListSearchQuery,
+  read: (source: State<unknown>) => unknown,
+  answer: () => F,
+): F {
+  const reading = query as Query;
+  const before = reading.reader;
+  reading.reader = read;
+  try {
+    return answer();
+  } finally {
+    reading.reader = before;
   }
 }
 
@@ -337,6 +395,29 @@ export function list_search_plain(value: unknown): ListSearchValue {
   if (!state.is.state(value)) return list_search_plain_value(value);
   const result = value.rsync ? value.get?.() : undefined;
   return result?.ok ? list_search_plain_value(result.value) : undefined;
+}
+
+/**The value the search reads from what it reads of a column, its search_value or else the value, or from the value of the state that is
+ * A search_value as it is, else a string, number or boolean as it is and nothing for anything else */
+export function list_search_read(
+  column: ListColumnOptions<any, Base> | undefined,
+  value: unknown,
+): ListSearchValue {
+  return column?.search_value
+    ? (value as ListSearchValue)
+    : list_search_plain_value(value);
+}
+
+/**The columns the conditions of the filter are on */
+export function list_filter_columns(filter: ListFilter): Set<string> {
+  const columns = new Set<string>();
+  const add = (items: readonly ListFilterItem[]) => {
+    for (const item of items)
+      if (list_is_group(item)) add(item.conditions);
+      else columns.add(item.column);
+  };
+  add(filter.conditions);
+  return columns;
 }
 
 //      ____          _____

@@ -482,7 +482,17 @@ describe("List container rows from arrays", () => {
             values: { col: item.toString() },
           }),
       },
-      { columns: { col: list.column_string("Col") }, rows: [1, 2] },
+      {
+        //A column without a type can not be sorted, so the list adds no lines and the rows have only their own menus
+        columns: {
+          col: list.column({
+            title: "Col",
+            field_gen: () => list.text_field(),
+            field_apply: (field, col: string) => (field.text = col),
+          }),
+        },
+        rows: [1, 2],
+      },
     );
     document.body.append(container);
     const [one, two] = rows_of(container);

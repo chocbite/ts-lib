@@ -148,7 +148,7 @@ const SIZES = [12, 16, 24, 32, 48, 96];
 {
   const sec = section(
     "Custom icons",
-    "The icons drawn for ts-lib-ui, next to the material icons they are made from, sort_by_alpha for the letters, counter_1 and counter_9 for the digits and arrow_downward for the arrow. Do the strokes match in weight, are the letters and digits readable at 16px?",
+    "The icons drawn for ts-lib-ui, next to the material icons they are made from, sort_by_alpha for the letters, counter_1 and counter_9 for the digits, arrow_downward for the heads of the arrow and height for its size. Do the strokes match in weight, are the letters and digits readable at 16px?",
   );
   const sizes = row(sec);
   for (const size of SIZES) {
@@ -163,6 +163,7 @@ const SIZES = [12, 16, 24, 32, 48, 96];
       icons.material_sort_by_alpha_rounded,
       icons.material_counter_9_rounded,
       icons.material_arrow_downward_rounded,
+      icons.material_height_rounded,
     ])
       holder.appendChild(svg_icon(func, size));
   }

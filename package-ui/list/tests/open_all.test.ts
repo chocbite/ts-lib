@@ -108,20 +108,22 @@ describe("List open all and close all", () => {
   it("has open all, and close all while a row is open, in the menu of every row, also without a header", () => {
     const container = make(tree(), true);
     const [a, d] = rows_of(container);
+    //The key field has the lines to sort by it after them
+    const sort = ["Sort A to Z", "Sort Z to A"];
     //Nothing open, nothing to close
     right_click(d.anchor as HTMLElement);
-    expect(texts()).toEqual(["Open all"]);
+    expect(texts()).toEqual(["Open all", ...sort]);
     right_click(a.anchor as HTMLElement);
-    expect(texts()).toEqual(["Open", "Open all"]);
+    expect(texts()).toEqual(["Open", "Open all", ...sort]);
     choose("Open");
     //A row that can not be opened gets it too
     right_click(d.anchor as HTMLElement);
-    expect(texts()).toEqual(["Open all", "Close all"]);
+    expect(texts()).toEqual(["Open all", "Close all", ...sort]);
     right_click(a.anchor as HTMLElement);
-    expect(texts()).toEqual(["Close", "Open all", "Close all"]);
+    expect(texts()).toEqual(["Close", "Open all", "Close all", ...sort]);
     const b = rows_of(container)[1];
     right_click(b.anchor as HTMLElement);
-    expect(texts()).toEqual(["Open", "Open all", "Close all"]);
+    expect(texts()).toEqual(["Open", "Open all", "Close all", ...sort]);
     choose("Close all");
     expect(names(container)).toEqual(["a", "d"]);
   });

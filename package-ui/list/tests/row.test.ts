@@ -561,11 +561,13 @@ describe("ListRow opened state", () => {
       { ...tree("a"), opened: opened.read_only },
     ]);
     const row = find(container, "a");
+    //The key field has the lines to sort by it after them
+    const sort = ["Sort A to Z", "Sort Z to A"];
     right_click(row);
-    expect(texts()).toEqual(["Open all"]);
+    expect(texts()).toEqual(["Open all", ...sort]);
     opened.set_ok(true);
     right_click(row);
-    expect(texts()).toEqual(["Open all", "Close all"]);
+    expect(texts()).toEqual(["Open all", "Close all", ...sort]);
   });
 
   it("follows the state of new data and lets go of the old one", () => {

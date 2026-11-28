@@ -25,10 +25,12 @@ export class ListWarn {
     input.style.width = rect.width + "px";
     input.style.height = rect.height + "px";
     //Showing the message can move the focus to the input, the keyboard cell keeps it
-    const focused = document.activeElement;
+    //The focus of the document of the list, an element of another window is no instance of the HTMLElement of this one
+    const doc = container.ownerDocument;
+    const focused = doc.activeElement as HTMLElement | null;
     input.setCustomValidity(message);
     input.reportValidity();
-    if (focused instanceof HTMLElement && focused !== document.activeElement)
+    if (typeof focused?.focus === "function" && focused !== doc.activeElement)
       focused.focus({ preventScroll: true });
     if (this.#timeout) clearTimeout(this.#timeout);
     this.#timeout = window.setTimeout(() => {

@@ -21,12 +21,12 @@ Every icon is a function `material_<name>_rounded` giving a new `<svg>` element,
 
 A few icons Material Symbols has no icon for, drawn in the same style and size, so they fit wherever the material icons do. They are named `icon_<name>_rounded` and work like the material functions, but are not in the icon font.
 
-| Function                | Shows                                      |
-| ----------------------- | ------------------------------------------ |
-| `icon_sort_a_z_rounded` | A above Z with a down arrow, sorted A to Z |
-| `icon_sort_z_a_rounded` | Z above A with a down arrow, sorted Z to A |
-| `icon_sort_1_9_rounded` | 1 above 9 with a down arrow, sorted 1 to 9 |
-| `icon_sort_9_1_rounded` | 9 above 1 with a down arrow, sorted 9 to 1 |
+| Function                | Shows                                              |
+| ----------------------- | -------------------------------------------------- |
+| `icon_sort_a_z_rounded` | A above Z with an up and down arrow, sorted A to Z |
+| `icon_sort_z_a_rounded` | Z above A with an up and down arrow, sorted Z to A |
+| `icon_sort_1_9_rounded` | 1 above 9 with an up and down arrow, sorted 1 to 9 |
+| `icon_sort_9_1_rounded` | 9 above 1 with an up and down arrow, sorted 9 to 1 |
 
 ## Icon font
 

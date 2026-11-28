@@ -141,11 +141,14 @@ export class ListReorder<R> {
     let frame = 0;
     let open_timer = 0;
     let open_row: AnyRow | undefined;
-    const label = document.createElement("span");
+    //The document and window of the list, the drag happens in it
+    const doc = this.container.ownerDocument;
+    const view = doc.defaultView ?? window;
+    const label = doc.createElement("span");
     label.className = "list-drag-label";
 
     const update = () => {
-      frame = requestAnimationFrame(update);
+      frame = view.requestAnimationFrame(update);
       this.#scroll(x, y);
       const next = this.#place(x, y, rows!);
       shown?.indicate(undefined);
@@ -159,10 +162,10 @@ export class ListReorder<R> {
       const hover =
         next?.mode === "into" && !next.row.open ? next.row : undefined;
       if (hover !== open_row) {
-        clearTimeout(open_timer);
+        view.clearTimeout(open_timer);
         open_row = hover;
         if (hover)
-          open_timer = window.setTimeout(() => (hover.open = true), OPEN_DELAY);
+          open_timer = view.setTimeout(() => (hover.open = true), OPEN_DELAY);
       }
     };
     const end = (drop: boolean) => {
@@ -170,9 +173,9 @@ export class ListReorder<R> {
       handle.onpointerup = null;
       handle.onpointercancel = null;
       handle.onlostpointercapture = null;
-      document.removeEventListener("keydown", escape, true);
-      cancelAnimationFrame(frame);
-      clearTimeout(open_timer);
+      doc.removeEventListener("keydown", escape, true);
+      view.cancelAnimationFrame(frame);
+      view.clearTimeout(open_timer);
       shown?.indicate(undefined);
       label.remove();
       if (!rows) return;
@@ -196,8 +199,8 @@ export class ListReorder<R> {
       label.textContent =
         rows.length > 1 ? rows.length + " rows" : row.label || "1 row";
       //In the body, a list is a stacking context, so a label in it would be covered by the lists after it
-      document.body.appendChild(label);
-      document.addEventListener("keydown", escape, true);
+      doc.body.appendChild(label);
+      doc.addEventListener("keydown", escape, true);
       update();
     };
     handle.onpointerup = () => end(true);
@@ -222,7 +225,7 @@ export class ListReorder<R> {
 
   /**Scrolls the list under the pointer when the pointer is near its top or bottom edge */
   #scroll(x: number, y: number) {
-    const list = document
+    const list = this.container.ownerDocument
       .elementFromPoint(x, y)
       ?.closest<HTMLElement>("list-container");
     const target = list ?? this.container;
@@ -243,7 +246,8 @@ export class ListReorder<R> {
 
   /**The place under the pointer, undefined when the rows can not be dropped there */
   #place(x: number, y: number, rows: AnyRow[]): ListDropPlace | undefined {
-    const element = document.elementFromPoint(x, y);
+    //The pointer is in the window of the list
+    const element = this.container.ownerDocument.elementFromPoint(x, y);
     let row = element?.closest<AnyRow>("list-row") ?? undefined;
     let mode: ListDropPlace["mode"];
     if (!row) {

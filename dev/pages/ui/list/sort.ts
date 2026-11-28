@@ -80,7 +80,7 @@ const person_columns = () => ({
 function people_list(
   rows: StateOrVal<Person[]>,
   options: { sort?: StateOrVal<ListSort> } = {},
-  config: { reorder?: boolean; multi?: boolean } = {},
+  config: { reorder?: boolean; multi?: boolean; headless?: boolean } = {},
 ) {
   return list.container(
     {
@@ -96,6 +96,7 @@ function people_list(
           },
         }),
       reorder: config.reorder ? {} : undefined,
+      headless: config.headless,
       selection: config.multi
         ? { mode: "multi", key: (p: Person) => p.id }
         : undefined,
@@ -127,7 +128,7 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
 {
   const sec = section(
     "Sort by the titles",
-    "Click a title: the rows sort A to Z by it, a click again turns it Z to A, a third click shows the order of the data again. The icon after the title shows the direction, digits for age, letters for the rest. Shift click another title to sort by it where the first finds rows equal, the titles then show their place, 1 and 2. A click without shift sorts by that column alone again. Hover a title of a sortable column for the pointer and the hover color, the tag column has no type and does not sort. Drag the resize handle and let go over the title, it must not sort, a double click on the handle still fits the column. Right click a title for Sort A to Z, Sort Z to A, Then sort once another column sorts, and Clear sort, with the icons. The names have numbers, Ann 2 comes before Ann 10, and lower case names sort among the others. Some ages are empty, first in 1 to 9 and last in 9 to 1. Status sorts by the names of its choices, Paused, Running, Stopped. The rows keep alternating their backgrounds in the order shown",
+    "Click a title: the rows sort A to Z by it, a click again turns it Z to A, a third click shows the order of the data again. The icon after the title shows the direction, digits for age, letters for the rest. Shift click another title to sort by it where the first finds rows equal, the titles then show their place, 1 and 2. A click without shift sorts by that column alone again. Hover a title of a sortable column for the pointer and the hover color, the tag column has no type and does not sort. Drag the resize handle and let go over the title, it must not sort, a double click on the handle still fits the column. Right click a title for Sort A to Z, Sort Z to A, Then sort once another column sorts, and Clear sort, with the icons. Right click a cell for the same lines of its column, after Select and Select all, the tag cells have only Clear sort while the list sorts and the checkboxes none. The names have numbers, Ann 2 comes before Ann 10, and lower case names sort among the others. Some ages are empty, first in 1 to 9 and last in 9 to 1. Status sorts by the names of its choices, Paused, Running, Stopped. The rows keep alternating their backgrounds in the order shown",
   );
   //#region titles
   const sort = state.ok_w<ListSort>([]);
@@ -156,6 +157,25 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
   });
   //#endregion
   code(sec, source, "titles", "people_list");
+}
+
+{
+  const sec = section(
+    "Headless",
+    "A headless list has no titles, right click a cell for the lines to sort by its column",
+  );
+  //#region headless
+  const sort = state.ok_w<ListSort>([]);
+  box(sec, "headless", {
+    width: "44rem",
+    height: "12rem",
+    display: "grid",
+  }).appendChild(
+    people_list(array_from_length(20, person), { sort }, { headless: true }),
+  );
+  show_sort(sec, sort);
+  //#endregion
+  code(sec, source, "headless", "people_list");
 }
 
 {

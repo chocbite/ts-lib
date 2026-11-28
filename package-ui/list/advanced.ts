@@ -613,7 +613,11 @@ class ListAdvancedSearch extends ContentBase {
         this.content_close();
       }
       //Enter in a value applies, like a prompt submitting
-      else if (e.key === "Enter" && e.target instanceof HTMLInputElement) {
+      //By name, an input made by another window is no instance of the HTMLInputElement of this one
+      else if (
+        e.key === "Enter" &&
+        (e.target as Element | null)?.localName === "input"
+      ) {
         e.preventDefault();
         submit();
       }
@@ -642,7 +646,7 @@ export function list_advanced_search(
   column: string | undefined,
   apply: (filter: ListFilter) => void,
 ) {
-  const previous = owner.ownerDocument.activeElement;
+  const previous = owner.ownerDocument.activeElement as HTMLElement | null;
   const content = ListAdvancedSearch.create(
     { title: "Advanced search", closable: true, min_width: 30 },
     columns,
@@ -653,8 +657,9 @@ export function list_advanced_search(
     column === undefined ? undefined : content.add_condition(column);
   //However it closes, the focus goes back to where it was, unless the code that closed it moved the focus elsewhere
   void content.content_on_close().then(() => {
+    //Any element that takes the focus, one made by another window is no instance of the HTMLElement of this one
     if (
-      !(previous instanceof HTMLElement) ||
+      typeof previous?.focus !== "function" ||
       !previous.isConnected ||
       previous === previous.ownerDocument.body
     )

@@ -102,6 +102,11 @@ export class ListRowGroup<
     return this.#shown;
   }
 
+  /**The document of the row box, the rows move through fragments of it, a fragment of another document would move them into that document and back */
+  get #document(): Document {
+    return (this.#start ?? this.#after!).ownerDocument;
+  }
+
   /**Whether the rows are in the row box, the rows of a row are only while the row is
    * A removed row is in a fragment that is dropped, so its parent is no element */
   get #placed(): boolean {
@@ -212,7 +217,7 @@ export class ListRowGroup<
     if (count <= 0) return;
     const removed = this.#rows.splice(index, count);
     //Appending to a fragment that is dropped takes them out of the row box
-    const out = document.createDocumentFragment();
+    const out = this.#document.createDocumentFragment();
     for (const row of removed) {
       row.selection_leave();
       row.block_nodes(out);
@@ -223,7 +228,7 @@ export class ListRowGroup<
    * Only while the list does not sort, so the rows are shown in the order of the data */
   #place(index: number, rows: readonly ListRow<R, T, A, S>[]) {
     if (!rows.length || !this.#placed) return;
-    const nodes = document.createDocumentFragment();
+    const nodes = this.#document.createDocumentFragment();
     for (const row of rows) row.block_nodes(nodes);
     const next = this.#rows[index + rows.length];
     if (next) {
@@ -270,7 +275,7 @@ export class ListRowGroup<
     if (!this.#placed) return;
     const was = new Map<ListRow<R, T, A, S>, number>();
     for (let i = 0; i < this.#shown.length; i++) was.set(this.#shown[i], i);
-    const focus = this.#root.sort_focus;
+    const focus = this.#root.focus_rows;
     const keep = list_rising(
       order.map((row) => was.get(row) ?? -1),
       focus.size ? order.findIndex((row) => focus.has(row)) : -1,
@@ -279,7 +284,7 @@ export class ListRowGroup<
     for (let i = 0; i < order.length; i++) {
       const row = order[i];
       if (!keep[i]) {
-        const nodes = document.createDocumentFragment();
+        const nodes = this.#document.createDocumentFragment();
         row.block_nodes(nodes);
         if (previous) previous.after(nodes);
         else if (this.#after) this.#after.after(nodes);

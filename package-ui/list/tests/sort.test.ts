@@ -1,3 +1,4 @@
+import ctm from "#context_menu";
 import { theme_init } from "#theme";
 import { err, ok } from "@chocbite/ts-lib/result";
 import { state, type State, type StateOrVal } from "@chocbite/ts-lib/state";
@@ -982,5 +983,128 @@ describe("List sort of values from states", () => {
     focused.blur();
     await frame();
     expect(top_ids(container)).toEqual([2, 3, 1]);
+  });
+});
+
+//      __  __ ______ _   _ _    _
+//     |  \/  |  ____| \ | | |  | |
+//     | \  / | |__  |  \| | |  | |
+//     | |\/| |  __| | . ` | |  | |
+//     | |  | | |____| |\  | |__| |
+//     |_|  |_|______|_| \_|\____/
+
+/**The cell of the column of the row, the cells are in the order of the columns */
+const cell_of = (container: HTMLElement, id: number, column: number) =>
+  row_of(container, id).querySelectorAll<HTMLElement>("list-textfield")[column];
+
+describe("List sort from the menus of the rows", () => {
+  const data = () => [
+    item(1, "b", { size: 1 }),
+    item(2, "a", { size: 3 }),
+    item(3, "c", { size: 2 }),
+  ];
+
+  it("has the lines to sort by the column of the cell that was right clicked", () => {
+    const sort = state.ok_w<ListSort>([]);
+    const container = items(data(), { sort });
+    right_click(cell_of(container, 1, 1));
+    expect(texts()).toEqual(["Sort 1 to 9", "Sort 9 to 1"]);
+    choose("Sort 9 to 1");
+    expect(sort.ok()).toEqual([{ column: "size", direction: "desc" }]);
+    right_click(cell_of(container, 1, 0));
+    expect(texts()).toEqual([
+      "Sort A to Z",
+      "Sort Z to A",
+      "Then sort A to Z",
+      "Then sort Z to A",
+      "Clear sort",
+    ]);
+    choose("Then sort A to Z");
+    expect(sort.ok()).toEqual([
+      { column: "size", direction: "desc" },
+      { column: "name", direction: "asc" },
+    ]);
+  });
+
+  it("has only the line clearing the sort for a column that can not be sorted, and no lines for a read only sort", () => {
+    const sort = state.ok_w<ListSort>([{ column: "size", direction: "asc" }]);
+    const container = items(data(), { sort });
+    right_click(cell_of(container, 1, 5));
+    expect(texts()).toEqual(["Clear sort"]);
+    close_menu();
+    document.body.replaceChildren();
+    const fixed = items(data(), { sort: state.ok<ListSort>([]).read_only });
+    right_click(cell_of(fixed, 1, 0));
+    expect(texts()).toEqual([]);
+  });
+
+  it("sorts by the key field from the menu of a key field", () => {
+    const sort = state.ok_w<ListSort>([]);
+    const container = key_tree(folders(), sort);
+    right_click(key_of(container, 1));
+    expect(texts()).toContain("Sort A to Z");
+    choose("Sort Z to A");
+    expect(sort.ok()).toEqual([{ column: "#key", direction: "desc" }]);
+  });
+
+  it("puts the sort lines after the open and select lines, before the search lines and the lines of the row", () => {
+    const sort = state.ok_w<ListSort>([]);
+    const container = list.container(
+      {
+        transform: (node: Folder) =>
+          ok({
+            openable: Boolean(node.sub),
+            key_field: { text: node.name },
+            sub_rows: () => node.sub ?? [],
+            context_menu: ctm.menu([
+              ctm.line({ text: "Own line", on_click: () => {} }),
+            ]),
+            values: { size: node.size },
+          }),
+        sub_rows: true,
+        search_menu: true,
+        selection: { mode: "multi", key: (node: Folder) => node.id },
+      },
+      {
+        columns: {
+          size: list.column({
+            title: "Size",
+            type: "number",
+            field_gen: text,
+            field_apply: (field, size: number | undefined) =>
+              (field.text = String(size)),
+          }),
+        },
+        rows: folders(),
+        sort,
+      },
+    );
+    document.body.append(container);
+    right_click(cell_of(container, 1, 0));
+    const lines = texts();
+    const at = (text: string) => lines.indexOf(text);
+    expect(at("Close")).toBeLessThan(at("Select"));
+    expect(at("Select")).toBeLessThan(at("Sort 1 to 9"));
+    expect(at("Sort 9 to 1")).toBeLessThan(at("Search columns"));
+    expect(at("Search columns")).toBeLessThan(at("Own line"));
+  });
+
+  it("sorts a headless list from the menus of its rows", () => {
+    const sort = state.ok_w<ListSort>([]);
+    const container = list.container(
+      {
+        transform: (i: Item) => ok({ values: { name: i.name } }),
+        headless: true,
+      },
+      {
+        columns: { name: list.column_string("Name") },
+        rows: data(),
+        sort,
+      },
+    );
+    document.body.append(container);
+    right_click(cell_of(container, 1, 0));
+    choose("Sort A to Z");
+    expect(ids(container)).toEqual([2, 1, 3]);
   });
 });

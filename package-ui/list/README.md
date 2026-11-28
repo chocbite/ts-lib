@@ -184,14 +184,15 @@ The list adds lines in front of the row's own `context_menu`, each group with a 
 
 1. In lists with sub rows, "Open" or "Close" for a row that can be opened, not for a row with a read only `opened` state, then "Open all", and "Close all" while a row is open.
 2. "Select" or "Deselect" for a selectable row, then in multi mode "Select all" and "Deselect all".
-3. With `search_menu`, the lines of the search, see [The search menu](#the-search-menu).
-4. The row's own lines.
+3. The lines to sort by the column of the cell that was right clicked, or by the key field, see [Sort](#sort).
+4. With `search_menu`, the lines of the search, see [The search menu](#the-search-menu).
+5. The row's own lines.
 
-Groups 1 to 3 without the lines of the row are the [menu of the list](#the-menu-of-the-list), so every row has them.
+Groups 1, 2 and 4 without the lines of the row are the [menu of the list](#the-menu-of-the-list), so every row has them.
 
 Nothing has to be done for it, `context_menu` stays a menu or a function giving an option of a menu.
 
-The menu is combined with `ctm.combine` of the context menu module when it opens, so it shows the open state and the selection at that moment (also for an `openable` state), and rows that are never right clicked cost nothing. A right click never changes the selection by itself, so the row line says "Select" or "Deselect" by the state of the row. A row with nothing to select, in a list without a menu of its own, uses its own menu as it is, and has no menu without one.
+The menu is combined with `ctm.combine` of the context menu module when it opens, so it shows the open state and the selection at that moment (also for an `openable` state), and rows that are never right clicked cost nothing. A right click never changes the selection by itself, so the row line says "Select" or "Deselect" by the state of the row. A row with nothing to select, in a list without a menu of its own and without a column or key field to sort by, uses its own menu as it is, and has no menu without one.
 
 ## Search
 
@@ -227,7 +228,7 @@ Each row answers with its `search` row option, a function of the query that give
 
 A row that matches is shown as it is, its sub rows are not filtered when it is open.
 
-A row without the option matches when the text is in one of its values or in its key field text, which are highlighted, and the search never opens it. Strings and numbers are matched as text, a sync state by its value, and anything else only through the `search_value(value)` option of its column, which gives a string or number for it, like the name of an object a node field shows. The value of an enum column with `choices` is matched by the name of its choice.
+A row without the option matches when the text is in one of its values or in its key field text, which are highlighted, and the search never opens it. Strings and numbers are matched as text, a state by its value, and anything else only through the `search_value(value)` option of its column, which gives a string or number for it, or a state of one, like the name of an object a node field shows. States are followed while the list searches, see [Live values](#live-values). The value of an enum column with `choices` is matched by the name of its choice.
 
 A value can also be given as `{ value, text }`, a value shown as a text: the search text matches the text and conditions check the value, the way an enum value is shown by its name.
 
@@ -259,7 +260,26 @@ list.container(
 
 An answer can also give the columns itself, `{ columns: ["name"], key: true }`. A row opened for what is below it highlights nothing.
 
-The rows answer again when the text or their data changes, not when a value state changes.
+The values and the key text given to `query.match` can be states, it reads them by their value. While a row answers, the list follows the states its answer gives to `match`, and asks the row again when one changes, see [Live values](#live-values). Give the states themselves, like `query.match({}, child.name)` with `name` a state, not `child.name.ok()`, which the list can not see.
+
+### Live values
+
+A row without a `search` option follows the states it reads while the list searches, and answers again at the next frame when one changes, so it shows or hides and its highlights move:
+
+- a value given as a state, in a column without `search_value`, by the value of the state;
+- a state returned by `search_value`;
+- the text of the key field given as a state, while the search has text.
+
+While the search has no text, a row reads only the columns of the conditions, so it follows only their states. An error of a state, or an async state without a value yet, is no value. The list stops following the states once the search ends.
+
+A row with a `search` option follows the states its answer gives to `query.match`, the list asks the row again when one changes. It only reads the states that decided the answer, an answer that stops at the first child that matches follows the children up to that one, which is enough to see the answer change. A state the answer reads another way, like `size.ok() > 5`, is not followed, the row then answers again when the text or its data changes.
+
+Rows do not disappear or show up under the user, the same way as sorted rows do not move, see [Live sorting](#live-sorting):
+
+- **The row with the focus** keeps its answer, so it stays shown while the user types in it, until the focus leaves it. A change of its data waits too.
+- **While a pointer is pressed** anywhere on the list, no row shows or hides until it is let go.
+
+A changed search applies to every row at once. The changes of states are applied once a frame, together with the sort, with the same wait after a slow frame.
 
 ### Rows the search opens
 
@@ -414,9 +434,10 @@ The user sorts with the titles:
 - **A click on a title** sorts by its column alone, A to Z. A click on the title of the column the list sorts by alone turns it to Z to A, the next shows the order of the data again.
 - **A shift click** adds the column after the columns that sort, a shift click on a column that sorts turns it, and after Z to A leaves it out.
 - **The menu of a title** has "Sort A to Z" and "Sort Z to A", "Then sort A to Z" and "Then sort Z to A" while another column sorts, which put the column last, and "Clear sort" while the list sorts. A number column says 1 to 9 and 9 to 1. The lines come in front of the [menu of the list](#the-menu-of-the-list).
+- **The menu of a cell** has the same lines for the column of the cell, the key field for the key field, after the lines to open and select the row and before the search lines and the menu of the row. A cell of a column that can not be sorted has only "Clear sort", and cells outside the columns, like the checkbox, have none.
 - **The icon after a title** shows the direction, `icon_sort_a_z_rounded` and `icon_sort_z_a_rounded`, or the digits of `icon_sort_1_9_rounded` and `icon_sort_9_1_rounded` for a number column. While several columns sort, it shows the place of the column, 1, 2 and so on.
 
-A headless list has no titles, the app sorts it with the input.
+A headless list has no titles, the user sorts it with the menus of its cells.
 
 ### The key field
 
@@ -449,12 +470,12 @@ list.column({
 });
 ```
 
-### Live values
+### Live sorting
 
 A row follows the states it sorts by while the list sorts by them, and moves to its new place at the next frame:
 
-- a value given as a state, in a column without `search_value`, by the value of the state;
-- a state returned by `sort_value`, for values that are not states themselves or should sort by something else;
+- a value given as a state, in a column without `sort_value` or `search_value`, by the value of the state;
+- a state returned by `sort_value`, for values that are not states themselves or should sort by something else, or else by `search_value`;
 - the text of the key field given as a state.
 
 An error of a state, or an async state without a value yet, sorts as empty. Plain values are read when the data or the sort changes, so a list without states follows nothing. The list stops following a state once it no longer sorts by its column.

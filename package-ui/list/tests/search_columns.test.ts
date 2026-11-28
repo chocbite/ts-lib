@@ -1,4 +1,3 @@
-import ctm from "#context_menu";
 import { theme_init } from "#theme";
 import { ok } from "@chocbite/ts-lib/result";
 import {
@@ -579,8 +578,11 @@ describe("List search menu", () => {
   it("has search columns and clear search in the menus of the rows, the headers and the list", () => {
     const column_search = state.ok_w(false);
     const container = people_list(people(), { column_search, search: "a" });
+    //The cell has the lines to sort by its column in front
     right_click(row_named(container, "Ann").anchor!);
     expect(texts()).toEqual([
+      "Sort A to Z",
+      "Sort Z to A",
       "Search columns",
       "Advanced search…",
       "Clear search",
@@ -652,8 +654,10 @@ describe("List search menu", () => {
       { search: "a" },
       { search_menu: false },
     );
-    //A row without one of its own has none, the list takes the right click without lines, so the browser menu does not open
-    expect(ctm.has(row_named(container, "Ann"))).toBe(false);
+    //The cells of the rows have only the lines to sort by their column
+    right_click(row_named(container, "Ann").anchor!);
+    expect(texts()).toEqual(["Sort A to Z", "Sort Z to A"]);
+    //Outside a cell the row and the list have no lines, they take the right click, so the browser menu does not open
     for (const target of [row_named(container, "Ann"), container]) {
       //A menu of the test before can still be open, no menu opens over it
       const before = options();
