@@ -254,3 +254,29 @@ describe("selection edge cases", () => {
     expect(get_cursor_position(element)).toBe(3);
   });
 });
+
+describe("In another document, like a browser window of the page", () => {
+  /**An editable element made in the page and shown in the document of a frame, like library elements in a window*/
+  const elsewhere = () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    const element = create_contenteditable();
+    doc.body.append(element);
+    return { doc, element };
+  };
+
+  it("places and reads the cursor in the selection of the document of the element", () => {
+    const { doc, element } = elsewhere();
+    set_cursor_position(element, 5);
+    expect(doc.getSelection()?.anchorNode).toBe(element.firstChild);
+    expect(get_cursor_position(element)).toBe(5);
+  });
+
+  it("selects everything and puts the cursor at the end in the document of the element", () => {
+    const { doc, element } = elsewhere();
+    set_selection_all(element);
+    expect(doc.getSelection()?.toString()).toBe(text);
+    set_cursor_end(element);
+    expect(get_cursor_position(element)).toBe(text.length);
+  });
+});

@@ -7,6 +7,9 @@ import { panel_container } from "../container";
 import { content, type ContentBase } from "../content";
 import type { Panel, PanelOptions } from "../panel";
 import { page_on_screen } from "../window";
+import { TITLEBAR_HEIGHT } from "../panel";
+import { layout, layout_tabs } from "../layout/index";
+import { rem_to_px } from "#theme";
 
 const panels: Panel[] = [];
 const show = (c: ContentBase, options: PanelOptions = {}) => {
@@ -124,6 +127,22 @@ describe("Opening a window", () => {
     expect(windowed.ok()).toBe(false);
     expect(in_window(c)).toBe(false);
     expect(getComputedStyle(made).display).not.toBe("none");
+  });
+});
+
+describe("Look", () => {
+  it("has the height of title and tab bars like the page, also after a refresh", async () => {
+    const tab = content({ title: "Tab" });
+    const group = layout_tabs({ content: [tab] });
+    show(layout({ root: group }), { window: true });
+    const popup = popup_of(tab);
+    const bar = () => group.bar.getBoundingClientRect().height;
+    expect(group.ownerDocument).toBe(popup.document);
+    expect(bar()).toBeCloseTo(rem_to_px(TITLEBAR_HEIGHT), 1);
+    const old = popup.document;
+    popup.location.reload();
+    await vi.waitFor(() => expect(group.ownerDocument).not.toBe(old));
+    expect(bar()).toBeCloseTo(rem_to_px(TITLEBAR_HEIGHT), 1);
   });
 });
 
@@ -334,6 +353,52 @@ describe("Panels in a window", () => {
     expect(y.ok()).toBeCloseTo(3 + box.top);
     await new Promise((resolve) => setTimeout(resolve));
     expect(closed).toEqual({ inner: false, content: false });
+  });
+
+  it("keeps the content and the panels in a refreshed window, nothing comes to the page", async () => {
+    const { c, made, windowed, inner, closed } = with_inner();
+    const popup = popup_of(c);
+    const old = c.ownerDocument;
+    popup.location.reload();
+    await vi.waitFor(() => expect(c.ownerDocument).not.toBe(old));
+    expect(c.ownerDocument).toBe(popup.document);
+    expect(inner.ownerDocument).toBe(popup.document);
+    expect(popup.document.title).toBe("Host");
+    expect(windowed.ok()).toBe(true);
+    expect(getComputedStyle(made).display).toBe("none");
+    expect(closed).toEqual({ inner: false, content: false });
+  });
+
+  /**A button counting its clicks, put in the element*/
+  const counter = (element: Element) => {
+    const button = element.appendChild(document.createElement("button"));
+    const count = { clicks: 0 };
+    button.addEventListener("click", () => count.clicks++);
+    return { button, count };
+  };
+
+  it("keeps the event listeners of the content and the panels in a refreshed window", async () => {
+    const { c, inner } = with_inner();
+    const outer = counter(c);
+    const panel = counter(inner.content);
+    const popup = popup_of(c);
+    const old = c.ownerDocument;
+    popup.location.reload();
+    await vi.waitFor(() => expect(c.ownerDocument).not.toBe(old));
+    outer.button.click();
+    panel.button.click();
+    expect([outer.count.clicks, panel.count.clicks]).toEqual([1, 1]);
+  });
+
+  it("keeps the event listeners of the content and the panels when the window closes", async () => {
+    const { c, inner } = with_inner();
+    const outer = counter(c);
+    const panel = counter(inner.content);
+    popup_of(c).close();
+    await back(c);
+    outer.button.click();
+    panel.button.click();
+    expect([outer.count.clicks, panel.count.clicks]).toEqual([1, 1]);
   });
 
   it("moves them into the page when false is written, and when the panel closes", () => {

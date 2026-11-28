@@ -97,7 +97,7 @@ class FormToggleButton<
       opt.top.classList.add("selected");
       opt.bot.classList.add("selected");
       this.#selected = this.#values.indexOf(value);
-      if (this.contains(document.activeElement)) {
+      if (this.contains(this.ownerDocument.activeElement)) {
         opt.top.focus();
       }
     } else this.#selected = -1;

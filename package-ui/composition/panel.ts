@@ -85,19 +85,10 @@ const MIN_SIZE = 4;
 /**How much of the panel is kept inside the container, at the top in rem, at the sides as part of its width*/
 const KEEP_TOP = 2;
 const KEEP_SIDE = 0.5;
-/**Height of the title bar in rem, and in touch mode, the only place they are given,
- * panel.scss uses them through the variables set below, the size calculation of the panel reads them here.
- * Exported for the tests, not from the module*/
+/**Height of the title bar and of tab bars in rem, and in touch mode, as panel.scss gives them in its variables,
+ * the size calculations of panels and tab groups use them. Exported for the tests, not from the module*/
 export const TITLEBAR_HEIGHT = 1.6;
 export const TITLEBAR_HEIGHT_TOUCH = 2.6;
-document.documentElement.style.setProperty(
-  "--composition-titlebar-height",
-  TITLEBAR_HEIGHT + "rem",
-);
-document.documentElement.style.setProperty(
-  "--composition-titlebar-height-touch",
-  TITLEBAR_HEIGHT_TOUCH + "rem",
-);
 
 //Internal to this module, between the panel and its container
 export const PANEL_ADDED = Symbol("panel_added");
@@ -149,6 +140,8 @@ class Panel extends Base implements WindowHost {
   readonly #content: ContentBase;
   /**Whether the container shows the panel, until then it is not in the document and can not be placed*/
   #shown = false;
+  /**The document listened to for presses outside the panel*/
+  #listening?: Document;
 
   #sizer = this.appendChild(document.createElement("div"));
   #titlebar = this.appendChild(document.createElement("div"));
@@ -318,9 +311,6 @@ class Panel extends Base implements WindowHost {
   close(): void {
     this.#stop_waiting();
     this.#close_window();
-    this.ownerDocument.removeEventListener("pointerdown", this.#outside, {
-      capture: true,
-    });
     if (this.#shown) this.#host[HOST_REMOVE](this);
     this.#shown = false;
     this.#backdrop?.remove();
@@ -334,12 +324,33 @@ class Panel extends Base implements WindowHost {
     this.#shown = true;
     this.#host[HOST_LAYER](this, this.#layer);
     this.#raise();
-    this.ownerDocument.addEventListener("pointerdown", this.#outside, {
+    this.#place();
+    this.#show_window();
+  }
+
+  protected connectedCallback(): void {
+    super.connectedCallback();
+    this.#listen();
+  }
+
+  protected disconnectedCallback(): void {
+    super.disconnectedCallback();
+    this.#listen();
+  }
+
+  /**Listens for presses outside the panel in the document it is in while it is shown, it moves with the panel to other documents*/
+  #listen(): void {
+    const doc =
+      this.#shown && this.isConnected ? this.ownerDocument : undefined;
+    if (doc === this.#listening) return;
+    this.#listening?.removeEventListener("pointerdown", this.#outside, {
+      capture: true,
+    });
+    doc?.addEventListener("pointerdown", this.#outside, {
       capture: true,
       passive: true,
     });
-    this.#place();
-    this.#show_window();
+    this.#listening = doc;
   }
 
   /**Called by the container when its size changes, the panel is kept inside it*/
@@ -350,17 +361,10 @@ class Panel extends Base implements WindowHost {
   /**Called by the container taking the panel from another container, the panel moves into its document,
    * its position moved by dx and dy in rem*/
   [PANEL_MOVE](host: PanelHost, dx: number, dy: number): void {
-    this.ownerDocument.removeEventListener("pointerdown", this.#outside, {
-      capture: true,
-    });
     this.#host[HOST_REMOVE](this);
     this.#host = host;
     host[HOST_LAYER](this, this.#layer);
     this.#raise();
-    this.ownerDocument.addEventListener("pointerdown", this.#outside, {
-      capture: true,
-      passive: true,
-    });
     const { x, y } = this.#values;
     if (x !== undefined && this.#can_change("x")) this.#change("x", x + dx);
     if (y !== undefined && this.#can_change("y")) this.#change("y", y + dy);

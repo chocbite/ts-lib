@@ -1,3 +1,4 @@
+//The selection and ranges are those of the document of the element, which can be a browser window of the page
 type TextControl = HTMLInputElement | HTMLTextAreaElement;
 
 function is_text_control(element: HTMLElement): element is TextControl {
@@ -13,7 +14,7 @@ function is_text_control(element: HTMLElement): element is TextControl {
 export function get_cursor_position(element: HTMLElement): number {
   if (is_text_control(element)) return element.selectionStart ?? -1;
 
-  const selection = window.getSelection();
+  const selection = element.ownerDocument.getSelection();
   if (
     selection &&
     selection.rangeCount > 0 &&
@@ -43,14 +44,14 @@ export function set_cursor_position(
     return;
   }
 
-  const selection = window.getSelection();
+  const selection = element.ownerDocument.getSelection();
   let chars = 0;
   const set_caret = (node: Node): boolean => {
     if (node.nodeType === Node.TEXT_NODE) {
       const node_length = node.textContent?.length ?? 0;
       if (chars + node_length >= offset) {
         const local_offset = offset - chars;
-        const range = document.createRange();
+        const range = element.ownerDocument.createRange();
         range.setStart(node, local_offset);
         range.collapse(true);
         selection?.removeAllRanges();
@@ -79,9 +80,9 @@ export function set_cursor_end(element: HTMLElement): void {
   }
 
   element.focus();
-  const selection = window.getSelection();
+  const selection = element.ownerDocument.getSelection();
   if (selection) {
-    const range = document.createRange();
+    const range = element.ownerDocument.createRange();
     const last_node = element.lastChild;
     if (last_node?.nodeType === Node.TEXT_NODE) {
       range.setStart(last_node, (last_node as Text).length);
@@ -105,9 +106,9 @@ export function set_selection_all(element: HTMLElement): void {
   }
 
   element.focus();
-  const selection = window.getSelection();
+  const selection = element.ownerDocument.getSelection();
   if (selection) {
-    const range = document.createRange();
+    const range = element.ownerDocument.createRange();
     range.selectNodeContents(element);
     selection.removeAllRanges();
     selection.addRange(range);

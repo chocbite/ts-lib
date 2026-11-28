@@ -45,6 +45,18 @@ const make = (
 describe("Toggle button", () => {
   afterEach(() => document.body.replaceChildren());
 
+  it("moves the focus to the new selection in the document it is in, like a browser window of the page", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    const value = st.ok_w(1);
+    const { element, tops } = make({ value });
+    doc.body.appendChild(element);
+    tops()[0].focus();
+    expect(doc.activeElement).toBe(tops()[0]);
+    value.write_sync(2);
+    expect(doc.activeElement).toBe(tops()[1]);
+  });
+
   it("creates a top and bottom for each selection", () => {
     const { element, tops } = make();
     expect(element.querySelectorAll(":scope > div").length).toBe(6);

@@ -128,7 +128,7 @@ export abstract class FormGroupBase<
     switch (access) {
       case AccessTypes.Read: {
         this.tabIndex = 0;
-        this.onfocus = () => document.body.focus();
+        this.onfocus = () => this.ownerDocument.body.focus();
         break;
       }
       case AccessTypes.Write: {

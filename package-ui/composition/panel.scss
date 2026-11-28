@@ -1,6 +1,13 @@
 @use "../icons/mixins" as font;
 @use "sass:math";
 
+//Height of the title bar of panels and of tab bars, and in touch mode, in the stylesheet so every document with it has them,
+//like a browser window of the page, TITLEBAR_HEIGHT and TITLEBAR_HEIGHT_TOUCH in panel.ts are the same for its size calculations
+:root {
+  --composition-titlebar-height: 1.6rem;
+  --composition-titlebar-height-touch: 2.6rem;
+}
+
 //Children of a panel: sizers, title bar, content box, and the focus catcher of a modal panel
 composition-panel {
   $radius: 0.6rem;
@@ -8,7 +15,6 @@ composition-panel {
   $sizer_width: 0.7rem;
   $sizer_touch: $sizer_width * 2.4;
 
-  //Heights set from panel.ts, which needs them for the size of the panel
   --titlebar-height: var(--composition-titlebar-height);
   .touch & {
     --titlebar-height: var(--composition-titlebar-height-touch);

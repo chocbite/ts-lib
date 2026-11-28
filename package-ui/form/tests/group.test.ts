@@ -345,6 +345,21 @@ describe("Group layout", () => {
     );
   });
 
+  it("gives the focus of a read only group to the body of the document it is in, like a browser window of the page", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const doc = frame.contentDocument!;
+    const group = form_group();
+    group.set({ access: AccessTypes.Read });
+    doc.body.appendChild(group);
+    const own = vi.spyOn(doc.body, "focus");
+    const main = vi.spyOn(document.body, "focus");
+    group.dispatchEvent(new FocusEvent("focus"));
+    expect(own).toHaveBeenCalled();
+    expect(main).not.toHaveBeenCalled();
+    main.mockRestore();
+    frame.remove();
+  });
+
   it("is focusable only with read access", () => {
     const group = form_group();
     group.set({ access: AccessTypes.Read });
