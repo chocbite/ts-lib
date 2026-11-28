@@ -1,4 +1,5 @@
-import { sleep, type Prettify } from "@chocbite/ts-lib/common";
+import { type Prettify } from "@chocbite/ts-lib/common";
+import { window_sleep } from "#document";
 import form, {
   FormElement,
   FormValue,
@@ -123,7 +124,7 @@ export function prompt_form<
         key: (e) => {
           //Waits for the element in focus to take the value of the enter first
           if (e.key === "Enter")
-            void sleep(0).then(() => submit_with(sub.at(-1)!));
+            void window_sleep(group).then(() => submit_with(sub.at(-1)!));
         },
         //The first element the user can change, labels before it can not take the focus
         focus:

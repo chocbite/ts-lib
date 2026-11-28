@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { input_keyboard_type, keyboard_type } from "../helpers";
+import { describe, expect, it, vi } from "vitest";
+import { input_keyboard_type, keyboard_type, list_scroll_to } from "../helpers";
 import { KeyboardType } from "../types";
 
 function input(type: string): HTMLInputElement {
@@ -72,5 +72,19 @@ describe("keyboard_type", () => {
     const manual = input("text");
     manual.dataset.keyboardManual = "true";
     expect(keyboard_type(manual)).toBeUndefined();
+  });
+});
+
+describe("list_scroll_to in another document, like a browser window of the page", () => {
+  it("scrolls with the frames of the window the list is in, which run while the main window is minimized", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "requestAnimationFrame");
+    const container = view.document.body.appendChild(
+      document.createElement("div"),
+    );
+    list_scroll_to(container, "Row");
+    expect(asked).toHaveBeenCalled();
+    frame.remove();
   });
 });

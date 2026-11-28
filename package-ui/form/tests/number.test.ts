@@ -982,3 +982,21 @@ describe("Number warning when leaving the field", () => {
         expect(events.at(-1)).toBe("warning");
       });
 });
+
+describe("Number elements in another document, like a browser window of the page", () => {
+  it.each([
+    ["stepper", () => form_stepper()],
+    ["slider", () => form_slider({ min: 0, max: 10 })],
+  ])("repeats a held %s with the timers of its window", (_name, make) => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    const element = view.document.body.appendChild(make());
+    const icon = element.querySelector("svg")!;
+    allow_capture(icon);
+    icon.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1 }));
+    expect(asked).toHaveBeenCalled();
+    icon.dispatchEvent(new PointerEvent("pointercancel", { pointerId: 1 }));
+    frame.remove();
+  });
+});

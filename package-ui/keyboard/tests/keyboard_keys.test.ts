@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { Keyboard_Keys } from "../keyboard_keys";
 import {
   NUMBER_INTEGER_KEYBOARD,
@@ -6,7 +6,8 @@ import {
   PHONE_KEYBOARD,
 } from "../number";
 import { EMAIL_KEYBOARD, TEXT_KEYBOARD } from "../text";
-import { KeyboardSpecialKeys } from "../types";
+import { KeyboardSpecialKeys, KeyboardType } from "../types";
+import { keyboard_open } from "../index";
 
 function keyboard(): Keyboard_Keys {
   return new Keyboard_Keys({
@@ -514,5 +515,21 @@ describe("Built-in keyboards on matching inputs", () => {
     } finally {
       TEXT_KEYBOARD.close();
     }
+  });
+});
+
+describe("Keyboard keys in another document, like a browser window of the page", () => {
+  it("shows what a held key types with the timers of its window", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    const input = view.document.body.appendChild(document.createElement("input"));
+    const close = keyboard_open(input, KeyboardType.Text);
+    const key = view.document.querySelector<HTMLElement>("[hint]")!;
+    key.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1 }));
+    expect(asked).toHaveBeenCalled();
+    key.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+    close();
+    frame.remove();
   });
 });

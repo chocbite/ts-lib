@@ -28,7 +28,8 @@ afterEach(() => {
   //The dialog is a panel of the panel container, outside the body
   for (const panel of document.querySelectorAll("composition-panel"))
     (panel as HTMLElement & { close(): void }).close();
-  DOCUMENT_HANDLER.deregister_document(doc);
+  if (DOCUMENT_HANDLER.documents.includes(doc))
+    DOCUMENT_HANDLER.deregister_document(doc);
   document.body.replaceChildren();
 });
 
@@ -83,6 +84,53 @@ function numbers(rows: number[], inputs: { sort?: State<ListSort> } = {}) {
   doc.body.append(container);
   return container;
 }
+
+describe("List whose window goes away", () => {
+  /**Moves the list out of the second window into the main document and removes the window, with its frames and timers,
+   * like a browser window of the page that closes or is refreshed */
+  const gone = (container: HTMLElement) => {
+    document.body.append(container);
+    DOCUMENT_HANDLER.deregister_document(doc);
+    document.querySelector("iframe")!.remove();
+  };
+  /**Waits for the frames of the main window */
+  const main_frames = async () => {
+    for (let i = 0; i < 2; i++)
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+  };
+  const live = () => {
+    const sizes = [1, 2, 3].map((n) => state.ok_w(n));
+    const container = list.container(
+      { transform: (i: number) => ok({ values: { size: sizes[i] } }) },
+      {
+        columns: {
+          size: list.column({
+            title: "Size",
+            type: "number",
+            field_gen: () => list.text_field(),
+            field_apply: () => {},
+          }),
+        },
+        rows: [0, 1, 2],
+        sort: [{ column: "size", direction: "asc" }],
+      },
+    );
+    doc.body.append(container);
+    return { sizes, container };
+  };
+
+  it("places changed values that waited for a frame of the window, and keeps following them", async () => {
+    const { sizes, container } = live();
+    await frames();
+    sizes[0].set_ok(5);
+    gone(container);
+    await main_frames();
+    expect(data_of(container)).toEqual([1, 2, 0]);
+    sizes[1].set_ok(9);
+    await main_frames();
+    expect(data_of(container)).toEqual([2, 0, 1]);
+  });
+});
 
 describe("List in a second window", () => {
   it("lets the rows go when the pointer is let go in the window of the list", async () => {

@@ -98,6 +98,25 @@ describe("Base intersect observer", () => {
     document.body.replaceChildren();
   });
 
+  it("observes an element in another document with an observer of its window, which reports while the main window is minimized", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow as Window & typeof globalThis;
+    //Records what the observers of the window of the frame observe
+    const observed: Element[] = [];
+    view.IntersectionObserver = class extends view.IntersectionObserver {
+      observe(target: Element) {
+        observed.push(target);
+        super.observe(target);
+      }
+    };
+    const { element } = make_element(
+      new BaseIntersectObserver({ deffered_visible: 0, deffered_hidden: 0 }),
+    );
+    view.document.body.appendChild(element);
+    expect(observed).toContain(element);
+    await vi.waitFor(() => expect(element.is_visible).toBe(true));
+  });
+
   it("becomes visible after the visible deferral", async () => {
     const { state, element } = make_element(
       new BaseIntersectObserver({ deffered_visible: 200, deffered_hidden: 0 }),

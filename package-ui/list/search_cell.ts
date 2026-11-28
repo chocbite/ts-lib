@@ -1,3 +1,4 @@
+import { window_timeout } from "#document";
 import { Base, define_element } from "#base";
 import {
   list_is_range,
@@ -164,7 +165,7 @@ abstract class ListSearchTyped extends ListSearchCell {
     };
     //The caret goes after the operator of an empty cell, a click puts it where it lands after the focus, so it waits for that
     input.onfocus = () =>
-      setTimeout(() => {
+      window_timeout(this, () => {
         if (this.ownerDocument.activeElement !== input) return;
         if (split(input.value).value !== "") return;
         input.setSelectionRange(input.value.length, input.value.length);

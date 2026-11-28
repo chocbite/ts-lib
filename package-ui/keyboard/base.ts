@@ -64,10 +64,10 @@ export abstract class KeyboardBase extends Base {
   #page?:
     | { moved: HTMLElement; transform: string; room?: undefined }
     | { moved?: undefined; room: HTMLElement };
-  /**The room is made again when the height of the keyboard changes, like for the language list*/
-  #resize = new ResizeObserver(() => {
-    if (KeyboardBase.#open === this) this.#make_room();
-  });
+  /**The room is made again when the height of the keyboard changes, like for the language list,
+   * made by the window the keyboard opens in, the browser stops the observers of a minimized window, like the main window
+   * while the user works in another window of the page*/
+  #resize?: ResizeObserver;
 
   /**Only one keyboard is open at a time, focus can move to another input without a pointer*/
   static #open?: KeyboardBase;
@@ -77,13 +77,20 @@ export abstract class KeyboardBase extends Base {
     KeyboardBase.#open = this;
     this.elem = element;
     element.ownerDocument.documentElement.appendChild(this);
+    this.#resize?.disconnect();
+    this.#resize = new (
+      element.ownerDocument.defaultView ?? window
+    ).ResizeObserver(() => {
+      if (KeyboardBase.#open === this) this.#make_room();
+    });
     this.#resize.observe(this);
     this.#make_room();
   }
 
   close(): void {
     if (KeyboardBase.#open === this) KeyboardBase.#open = undefined;
-    this.#resize.disconnect();
+    this.#resize?.disconnect();
+    this.#resize = undefined;
     this.#restore_page();
     this.remove();
   }

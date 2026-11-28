@@ -1,6 +1,6 @@
 import { ok } from "@chocbite/ts-lib/result";
 import state from "@chocbite/ts-lib/state";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { panel } from "../container";
 import type { Panel } from "../panel";
 import { content, type ContentBase } from "../content";
@@ -716,6 +716,53 @@ describe("Dragging with the mouse", () => {
     expect(drag(a, 10, below).taken).toBe(false);
     expect(titles_with(element, a)).toEqual(["A", "B"]);
     expect(TABS.get(a)!.classList.contains("dragging")).toBe(false);
+  });
+
+  it("asks the window it is in for the frame that shows it dragged, which runs while the main window is minimized", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    try {
+      const a = closable("A");
+      const there = layout({ root: tabs(a, closable("B")) });
+      view.document.body.appendChild(there);
+      const asked = vi.spyOn(view, "requestAnimationFrame");
+      const tab = TABS.get(a)!;
+      tab.dispatchEvent(
+        new DragEvent("dragstart", {
+          bubbles: true,
+          dataTransfer: new DataTransfer(),
+        }),
+      );
+      tab.dispatchEvent(new DragEvent("dragend", { bubbles: true }));
+      expect(asked).toHaveBeenCalled();
+    } finally {
+      frame.remove();
+    }
+  });
+
+  it("ends a touch drag with the timers of the window it is in", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    try {
+      const a = closable("A");
+      view.document.body.appendChild(layout({ root: tabs(a, closable("B")) }));
+      const tab = TABS.get(a)!;
+      tab.setPointerCapture = () => {};
+      tab.hasPointerCapture = () => false;
+      const asked = vi.spyOn(view, "setTimeout");
+      tab.dispatchEvent(
+        new PointerEvent("pointerdown", {
+          bubbles: true,
+          button: 0,
+          pointerId: 1,
+          pointerType: "touch",
+        }),
+      );
+      tab.dispatchEvent(new PointerEvent("pointerup", { pointerId: 1 }));
+      expect(asked).toHaveBeenCalled();
+    } finally {
+      frame.remove();
+    }
   });
 
   it("moves the tab to a layout in another document, like a window of the page", () => {

@@ -1,3 +1,4 @@
+import { window_timeout } from "#document";
 import {
   Base,
   CREATE,
@@ -262,7 +263,8 @@ export abstract class FormValueWrite<
 
   protected selected: boolean = false;
   protected warn_input: HTMLInputElement = document.createElement("input");
-  #warn_timeout?: number;
+  /**Cancels hiding the warning*/
+  #warn_timeout?: () => void;
   #changed: boolean = false;
   #change?: (val: RT) => void;
 
@@ -299,9 +301,9 @@ export abstract class FormValueWrite<
     this.warn_input.setCustomValidity(typeof message === "string" ? message : message.toString());
     //Shown once a focus change in progress is done, like leaving a field with a wrong value,
     //the browser hides the bubble when the focus moves after it is shown
-    setTimeout(() => this.warn_input.reportValidity(), 0);
-    if (this.#warn_timeout) clearTimeout(this.#warn_timeout);
-    this.#warn_timeout = setTimeout(() => {
+    window_timeout(this, () => this.warn_input.reportValidity());
+    this.#warn_timeout?.();
+    this.#warn_timeout = window_timeout(this, () => {
       this.warn_input.setCustomValidity("");
       this.warn_input.reportValidity();
     }, 5000);

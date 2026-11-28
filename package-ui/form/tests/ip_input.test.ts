@@ -361,3 +361,23 @@ describe("IP input typing", () => {
     expect(document.activeElement).toBe(parts()[3]);
   });
 });
+
+describe("IP input in another document, like a browser window of the page", () => {
+  it("moves on after a delete with the timers of its window", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    const { element, parts } = make();
+    view.document.body.appendChild(element);
+    const part = parts()[0];
+    part.textContent = "";
+    part.dispatchEvent(
+      new InputEvent("beforeinput", {
+        bubbles: true,
+        inputType: "deleteContentForward",
+      }),
+    );
+    expect(asked).toHaveBeenCalled();
+    frame.remove();
+  });
+});

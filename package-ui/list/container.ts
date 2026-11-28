@@ -5,6 +5,7 @@ import {
   type BaseIntersectObserver,
   type BaseOptions,
 } from "#base";
+import { window_frame, window_timeout } from "#document";
 import ctm, { type ContextMenuLines } from "#context_menu";
 import type { SVGFunc } from "#svg";
 import { px_to_rem } from "#theme";
@@ -143,18 +144,14 @@ class HeaderField extends Base {
   sizable(sizeable: boolean, sizer: (width: number | undefined) => void) {
     if (sizeable) {
       this.#sizer = this.#box.appendChild(document.createElement("div"));
-      let double_timeout: number;
+      let double: (() => void) | undefined;
       this.#sizer.onpointerdown = (e) => {
         e.preventDefault();
-        if (double_timeout) {
+        if (double) {
           sizer(undefined);
           return;
         }
-        //The window of the list, the main window can be hidden
-        const view = this.ownerDocument.defaultView ?? window;
-        double_timeout = view.setTimeout(() => {
-          double_timeout = 0;
-        }, 300);
+        double = window_timeout(this, () => (double = undefined), 300);
         this.setPointerCapture(e.pointerId);
         const handle = e.currentTarget as HTMLElement;
         handle.classList.add("active");
@@ -376,8 +373,8 @@ class Container<
   #search_holds = 0;
   /**See search_delay of the configuration */
   readonly #search_delay: number;
-  /**Timer of a text waiting for the delay, 0 for none */
-  #search_timer = 0;
+  /**Cancels the search of a text waiting for the delay, undefined for none */
+  #search_wait?: () => void;
   /**The next value of the search input is its first, searched without waiting */
   #search_first = false;
   /**Conditions of the filter input */
@@ -401,10 +398,10 @@ class Container<
   #live_pressed = false;
   /**Rows with values they are not sorted or searched by yet, applied at a frame unless held, see live_changed of the root */
   readonly #live_dirty = new Set<ListRow<R, T, A, S>>();
-  /**The frame applying the changed values waits for, 0 for none */
-  #live_frame = 0;
-  /**The timeout applying the changed values waits for after a slow frame, 0 for none */
-  #live_wait = 0;
+  /**Cancels the frame applying the changed values, undefined for none */
+  #live_frame?: () => void;
+  /**Cancels the wait after a slow frame before the changed values are applied, undefined for none */
+  #live_wait?: () => void;
   /**Time before which changed values are not applied again, after a slow frame */
   #live_next_at = 0;
 
@@ -806,27 +803,30 @@ class Container<
     this.#search_later(now);
   }
 
-  /**The window the list is in, its timers and frames run while the list is shown, the main window can be hidden */
+  /**The window the list is in, a pointer pressed on the list is let go in it */
   get #view(): Window {
     return this.ownerDocument.defaultView ?? window;
   }
 
   /**Searches after the delay, so a burst of changes searches once, or right away */
   #search_later(now: boolean) {
-    const view = this.#view;
-    view.clearTimeout(this.#search_timer);
-    this.#search_timer = 0;
+    this.#search_wait?.();
+    this.#search_wait = undefined;
     if (now || this.#search_delay <= 0) this.#search();
     else
-      this.#search_timer = view.setTimeout(() => {
-        this.#search_timer = 0;
-        this.#search();
-      }, this.#search_delay);
+      this.#search_wait = window_timeout(
+        this,
+        () => {
+          this.#search_wait = undefined;
+          this.#search();
+        },
+        this.#search_delay,
+      );
   }
 
   /**Searches right away for a change waiting for the delay */
   #search_now() {
-    if (this.#search_timer) this.#search_later(true);
+    if (this.#search_wait) this.#search_later(true);
   }
 
   /**Searches the rows for the text and the conditions, the top rows answer and pass the search on to their sub rows */
@@ -1215,16 +1215,18 @@ class Container<
   #live_schedule() {
     if (this.#live_frame || this.#live_wait || this.#live_pressed) return;
     const wait = this.#live_next_at - performance.now();
-    //The frames and timers of the window of the list, another window can be hidden, which pauses its frames
-    const view = this.#view;
     if (wait > 0)
-      this.#live_wait = view.setTimeout(() => {
-        this.#live_wait = 0;
-        this.#live_schedule();
-      }, wait);
+      this.#live_wait = window_timeout(
+        this,
+        () => {
+          this.#live_wait = undefined;
+          this.#live_schedule();
+        },
+        wait,
+      );
     else
-      this.#live_frame = view.requestAnimationFrame(() => {
-        this.#live_frame = 0;
+      this.#live_frame = window_frame(this, () => {
+        this.#live_frame = undefined;
         this.#live_flush();
       });
   }
@@ -1252,7 +1254,7 @@ class Container<
     if (searched.size) this.#search_empty_update();
     if (!sorted.size && !searched.size) return;
     //The next frame starts once this one is drawn, so the time until then is what the changes cost
-    this.#view.requestAnimationFrame(() => {
+    window_frame(this, () => {
       const took = performance.now() - start;
       this.#live_next_at =
         took > LIVE_SLOW_FRAME ? start + took * LIVE_SLOW_WAIT : 0;

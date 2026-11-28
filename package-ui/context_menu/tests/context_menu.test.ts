@@ -1192,3 +1192,23 @@ describe("Context menu lines on the element pattern", () => {
     expect(new_menu.isConnected).toBe(true);
   });
 });
+
+describe("Submenu in another document, like a browser window of the page", () => {
+  it("opens on hover with the timers of its window", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    const inner = ctm.menu([ctm.line({ text: "Inner", on_click: () => {} })]);
+    const sub = as_element(ctm.sub({ text: "More", menu: inner }));
+    view.document.body.appendChild(ctm.menu([sub]));
+    sub.dispatchEvent(
+      new PointerEvent("pointerenter", { pointerType: "mouse" }),
+    );
+    expect(asked).toHaveBeenCalled();
+    //Left before the delay, so it does not open after the test
+    sub.dispatchEvent(
+      new PointerEvent("pointerleave", { pointerType: "mouse" }),
+    );
+    frame.remove();
+  });
+});

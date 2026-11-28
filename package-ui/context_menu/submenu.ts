@@ -1,3 +1,4 @@
+import { window_timeout } from "#document";
 import { define_element, input_key, type InputOptions } from "#base";
 import { material_chevron_right_rounded } from "#icons";
 import { LabelLine, type ContextMenuLabelOptions } from "./line";
@@ -21,8 +22,10 @@ class ContextMenuSub extends LabelLine {
 
   #menu?: ContextMenu;
   #is_open = false;
-  #hover_time?: number;
-  #block_time?: number;
+  /**Cancels opening after the hover delay*/
+  #hover_time?: () => void;
+  /**Cancels the block of a click right after opening by hover*/
+  #block_time?: () => void;
 
   constructor() {
     super();
@@ -42,16 +45,22 @@ class ContextMenuSub extends LabelLine {
 
     this.onpointerenter = (e) => {
       if (e.pointerType !== "touch" && !this.#is_open) {
-        this.#hover_time = window.setTimeout(() => {
-          this.open();
-          this.#block_time = window.setTimeout(() => {
-            this.#block_time = 0;
-          }, 500);
-        }, 300);
+        this.#hover_time = window_timeout(
+          this,
+          () => {
+            this.open();
+            this.#block_time = window_timeout(
+              this,
+              () => (this.#block_time = undefined),
+              500,
+            );
+          },
+          300,
+        );
       }
     };
     this.onpointerleave = () => {
-      clearTimeout(this.#hover_time);
+      this.#hover_time?.();
     };
     this.onkeydown = (e) => {
       switch (e.code) {

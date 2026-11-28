@@ -1,3 +1,4 @@
+import { window_timeout } from "#document";
 import { Base, define_element } from "#base";
 import { get_cursor_position, set_cursor_position } from "#selection";
 import { some } from "@chocbite/ts-lib/result";
@@ -149,13 +150,13 @@ class KeyboardKey extends Base {
     hold: readonly string[],
   ): void {
     this.setAttribute("hint", shown(hold[0]));
-    let timer: ReturnType<typeof setTimeout> | undefined;
+    let timer: (() => void) | undefined;
     let popup: KeyboardHold | undefined;
     let held = false;
     let start = 0;
     let sliding = false;
     const stop = () => {
-      clearTimeout(timer);
+      timer?.();
       timer = undefined;
       popup?.remove();
       popup = undefined;
@@ -172,10 +173,14 @@ class KeyboardKey extends Base {
       }
       start = e.clientX;
       sliding = false;
-      timer = setTimeout(() => {
-        held = true;
-        popup = new KeyboardHold(keyboard, this, hold);
-      }, HOLD_MS);
+      timer = window_timeout(
+        this,
+        () => {
+          held = true;
+          popup = new KeyboardHold(keyboard, this, hold);
+        },
+        HOLD_MS,
+      );
     };
     //The first key stays chosen until the pointer slides, so a finger shaking a little still types the hint
     this.onpointermove = (e) => {

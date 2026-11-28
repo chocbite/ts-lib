@@ -368,3 +368,15 @@ describe("Form value inputs", () => {
     expect(element.form_id).toBe("power");
   });
 });
+
+describe("Form element in another document, like a browser window of the page", () => {
+  it("shows and hides a warning with the timers of its window, which run while the main window is minimized", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    const element = view.document.body.appendChild(form_switch({}));
+    element.warn("Wrong");
+    expect(asked).toHaveBeenCalled();
+    frame.remove();
+  });
+});

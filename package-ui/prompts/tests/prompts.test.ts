@@ -389,3 +389,23 @@ describe("Prompt place", () => {
     }
   });
 });
+
+describe("Prompt in another document, like a browser window of the page", () => {
+  it("submits on Enter with the timers of the window of its owner", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow!;
+    const asked = vi.spyOn(view, "setTimeout");
+    DOCUMENT_HANDLER.register_document(view.document, true);
+    try {
+      const owner = view.document.body.appendChild(view.document.createElement("div"));
+      void prompts.form("F", [form.text_input({ id: "a" })], { text: "Ok" }, { owner });
+      const panel = view.document.querySelector("composition-panel")!;
+      key(panel.querySelector("input")!, "Enter");
+      expect(asked).toHaveBeenCalled();
+      (panel as HTMLElement & { close(): void }).close();
+    } finally {
+      DOCUMENT_HANDLER.deregister_document(view.document);
+      frame.remove();
+    }
+  });
+});

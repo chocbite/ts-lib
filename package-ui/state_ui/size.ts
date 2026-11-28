@@ -77,6 +77,8 @@ class ElementSizes {
   /**What users get, the same object every time*/
   readonly states: StateUISize;
   #subscribed = 0;
+  /**The observer of the document the element was in when observing started*/
+  #observer?: ResizeObserver;
   constructor(readonly element: Element) {
     this.width = new SizeState(this);
     this.height = new SizeState(this);
@@ -88,15 +90,20 @@ class ElementSizes {
   /**Counts the states in use, observing starts with the first and stops with the last*/
   in_use(change: 1 | -1): void {
     this.#subscribed += change;
-    if (change === 1 && this.#subscribed === 1) observer.observe(this.element);
-    else if (this.#subscribed === 0) observer.unobserve(this.element);
+    if (change === 1 && this.#subscribed === 1) {
+      this.#observer = observer_of(this.element);
+      this.#observer.observe(this.element);
+    } else if (this.#subscribed === 0) {
+      this.#observer?.unobserve(this.element);
+      this.#observer = undefined;
+    }
   }
 }
 
 const sizes_of = new WeakMap<Element, ElementSizes>();
 
-//One observer for every element, its observations come after layout and before paint, so a change is shown in the same frame
-const observer = new ResizeObserver((entries) => {
+//Observations come after layout and before paint, so a change is shown in the same frame
+const observed = (entries: ResizeObserverEntry[]) => {
   for (const entry of entries) {
     const sizes = sizes_of.get(entry.target);
     if (!sizes) continue;
@@ -106,7 +113,20 @@ const observer = new ResizeObserver((entries) => {
     if (width) sizes.width.tell();
     if (height) sizes.height.tell();
   }
-});
+};
+
+/**One observer for every element of a document, made by the window of the document, so it reports while that window is drawn,
+ * the browser stops the observers of a minimized window, like the main window while the user works in another window of the page*/
+const observers = new WeakMap<Document, ResizeObserver>();
+function observer_of(element: Element): ResizeObserver {
+  const doc = element.ownerDocument;
+  let observer = observers.get(doc);
+  if (!observer) {
+    observer = new (doc.defaultView ?? window).ResizeObserver(observed);
+    observers.set(doc, observer);
+  }
+  return observer;
+}
 
 /**Width and height of the content box of an element, as read only states in px.
  * The element is only observed while something is subscribed, so sizes nobody follows cost nothing.

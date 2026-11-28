@@ -1,3 +1,4 @@
+import { window_frame } from "#document";
 import { rem_to_px } from "#theme";
 import { LayoutSide } from "./tree";
 import { EDGE_PART, ROOT_EDGE, writable } from "./common";
@@ -160,7 +161,7 @@ export function drag_start(tab: LayoutTab, e: DragEvent): void {
   e.dataTransfer?.setData(TAB_DATA, "");
   if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
   //After the browser took the picture of the tab it shows while dragging
-  requestAnimationFrame(() => {
+  window_frame(tab, () => {
     if (dragged === tab) tab.classList.add("dragging");
   });
 }

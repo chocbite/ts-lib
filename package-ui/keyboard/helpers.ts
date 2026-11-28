@@ -1,4 +1,5 @@
 import { KeyboardType } from "./types";
+import { window_frame } from "#document";
 
 export function input_keyboard_type(input: HTMLInputElement): KeyboardType {
   if (input.type === "tel") return KeyboardType.Phone;
@@ -66,7 +67,7 @@ export function list_scroll_to(container: HTMLElement, label: string): void {
       const rect = field.getBoundingClientRect();
       container.scrollTop +=
         rect.top - box.top - (box.height - rect.height) / 2;
-    } else if (frames > 0) requestAnimationFrame(() => scroll(frames - 1));
+    } else if (frames > 0) window_frame(container, () => scroll(frames - 1));
   };
-  requestAnimationFrame(() => scroll(10));
+  window_frame(container, () => scroll(10));
 }

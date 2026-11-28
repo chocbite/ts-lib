@@ -1,3 +1,4 @@
+import { window_timeout } from "#document";
 import {
   Base,
   type BaseOptions,
@@ -325,7 +326,7 @@ export class LayoutTab extends Base {
       this.classList.remove("dragging");
       show_indicator(undefined);
       //The context menu of the long press on touch comes after, it is blocked until then
-      setTimeout(() => (this.#dragging = false));
+      window_timeout(this, () => (this.#dragging = false));
     };
     this.onpointermove = (ev) => {
       if (!this.#dragging) {

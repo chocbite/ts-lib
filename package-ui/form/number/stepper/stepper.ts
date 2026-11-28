@@ -330,10 +330,12 @@ class FormStepper<
         let interval = 0;
         let scaler_interval = 0;
         let scaler = 250;
+        //The timers of the window of the element, the main window can be minimized, a hold ends with the press in that window
+        const view = icon.ownerDocument.defaultView ?? window;
         const release = () => {
-          clearInterval(interval);
-          clearInterval(scaler_interval);
-          clearTimeout(timeout);
+          view.clearInterval(interval);
+          view.clearInterval(scaler_interval);
+          view.clearTimeout(timeout);
           icon.onpointerup = null;
           icon.onpointercancel = null;
           icon.releasePointerCapture(e.pointerId);
@@ -341,13 +343,13 @@ class FormStepper<
         };
         icon.setPointerCapture(e.pointerId);
         icon.classList.add("active");
-        const timeout = setTimeout(() => {
+        const timeout = view.setTimeout(() => {
           this.#step_value(dir);
-          interval = setInterval(() => this.#step_value(dir), scaler);
-          scaler_interval = setInterval(() => {
+          interval = view.setInterval(() => this.#step_value(dir), scaler);
+          scaler_interval = view.setInterval(() => {
             if (scaler > 20) scaler /= 1.1;
-            clearInterval(interval);
-            interval = setInterval(() => this.#step_value(dir), scaler);
+            view.clearInterval(interval);
+            interval = view.setInterval(() => this.#step_value(dir), scaler);
           }, 1000);
         }, 500);
         icon.onpointerup = () => {

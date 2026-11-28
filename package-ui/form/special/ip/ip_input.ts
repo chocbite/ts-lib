@@ -1,5 +1,6 @@
 import { define_element, input_key, type InputOptions } from "#base";
-import { IPAddress, IPVersion, sleep } from "@chocbite/ts-lib/common";
+import { IPAddress, IPVersion } from "@chocbite/ts-lib/common";
+import { window_sleep } from "#document";
 import { get_cursor_position, set_cursor_end, set_selection_all } from "#selection";
 import { err, ok, type Option, type Result } from "@chocbite/ts-lib/result";
 import type { StateOrVal } from "@chocbite/ts-lib/state";
@@ -50,7 +51,7 @@ class FormIp<
         // Delete
       } else if (ev.inputType === "deleteContentForward") {
         if (inp.textContent.length === 0 && i < this.#count - 1) {
-          await sleep(0);
+          await window_sleep(this);
           this.#parts[i + 1].focus();
         }
       } else if (ev.data) {

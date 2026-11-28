@@ -61,6 +61,27 @@ describe("Keyboard page shift", () => {
     scrollTo(0, 0);
   });
 
+  it("follows its size with an observer of the window it opens in, which reports while the main window is minimized", () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const view = frame.contentWindow as Window & typeof globalThis;
+    //Records what the observers of the window of the frame observe
+    const observed: Element[] = [];
+    view.ResizeObserver = class extends view.ResizeObserver {
+      observe(target: Element, options?: ResizeObserverOptions) {
+        observed.push(target);
+        super.observe(target, options);
+      }
+    };
+    const input = view.document.body.appendChild(
+      document.createElement("input"),
+    );
+    const close = keyboard_open(input, KeyboardType.Text);
+    expect(observed.length).toBe(1);
+    expect(observed[0].ownerDocument).toBe(view.document);
+    close();
+    frame.remove();
+  });
+
   it("shows the last element of a scroll container scrolled to its end", () => {
     const list = layer(document.body, "auto");
     lines(list);

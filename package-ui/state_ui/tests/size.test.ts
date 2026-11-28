@@ -103,3 +103,24 @@ describe("state_ui.size", () => {
     expect((await width.check!(5)).err).toBe(true);
   });
 });
+
+describe("state_ui.size in another document, like a browser window of the page", () => {
+  it("observes the element with an observer of the window it is in, which reports while the main window is minimized", async () => {
+    const frame_element = document.body.appendChild(document.createElement("iframe"));
+    const view = frame_element.contentWindow as Window & typeof globalThis;
+    //Records what the observers of the window of the frame observe
+    const observed: Element[] = [];
+    view.ResizeObserver = class extends view.ResizeObserver {
+      observe(target: Element, options?: ResizeObserverOptions) {
+        observed.push(target);
+        super.observe(target, options);
+      }
+    };
+    const element = view.document.body.appendChild(document.createElement("div"));
+    element.style.cssText = "width:40px;height:10px";
+    const { width } = state_ui.size(element);
+    width.sub(() => {});
+    expect(observed).toContain(element);
+    await vi.waitFor(() => expect(width.ok()).toBe(40));
+  });
+});

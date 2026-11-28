@@ -1,9 +1,11 @@
+import { window_timeout } from "#document";
 /**Shows why a write of the list failed as the validation message of the browser, at the row it is about, like the form elements do
  * One hidden input in the container is placed over the row before the message is shown, it clears after 5 seconds */
 export class ListWarn {
   #container: HTMLElement;
   #input: HTMLInputElement;
-  #timeout?: number;
+  /**Cancels hiding the message*/
+  #hide?: () => void;
 
   constructor(container: HTMLElement) {
     this.#container = container;
@@ -32,10 +34,14 @@ export class ListWarn {
     input.reportValidity();
     if (typeof focused?.focus === "function" && focused !== doc.activeElement)
       focused.focus({ preventScroll: true });
-    if (this.#timeout) clearTimeout(this.#timeout);
-    this.#timeout = window.setTimeout(() => {
-      input.setCustomValidity("");
-      input.reportValidity();
-    }, 5000);
+    this.#hide?.();
+    this.#hide = window_timeout(
+      container,
+      () => {
+        input.setCustomValidity("");
+        input.reportValidity();
+      },
+      5000,
+    );
   }
 }

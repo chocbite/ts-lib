@@ -25,3 +25,14 @@ const kept = DOCUMENT_HANDLER.main.createDocumentFragment();
 DOCUMENT_HANDLER.events.on("leaving", (e) => kept.append(...mine_in(e.data)));
 DOCUMENT_HANDLER.events.on("replaced", (e) => e.data.to.body.append(kept));
 ```
+
+## Timers and frames
+
+```ts
+import { window_frame, window_sleep, window_timeout } from "@chocbite/ts-lib-ui/document";
+
+const cancel = window_timeout(element, () => element.classList.add("ready"), 200);
+window_frame(element, () => element.scrollIntoView());
+```
+
+For code working on an element that can be in a browser window of the page. Browsers stop the frames and observers of a minimized window and slow its timers to about once a second, like the main window while the user works in another window of the page, and a window that closes or is refreshed never runs what it was asked. So `window_timeout(node, func, delay)` and `window_frame(node, func)` ask both the window of the node and the main window, the first one runs the function and the other is cancelled. Each gives a function that cancels it. `window_sleep(node, delay)` is `window_timeout` as a promise, like for waiting until a focus change in progress is done.
