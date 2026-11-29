@@ -77,9 +77,12 @@ const person_columns = () => ({
   }),
 });
 
+/**The sort of the people list, typed by the keys of its columns, so a state of it only takes them */
+type PersonSort = ListSort<keyof ReturnType<typeof person_columns>>;
+
 function people_list(
   rows: StateOrVal<Person[]>,
-  options: { sort?: StateOrVal<ListSort> } = {},
+  options: { sort?: StateOrVal<PersonSort> } = {},
   config: { reorder?: boolean; multi?: boolean; headless?: boolean } = {},
 ) {
   return list.container(
@@ -131,7 +134,7 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
     "Click a title: the rows sort A to Z by it, a click again turns it Z to A, a third click shows the order of the data again. The icon after the title shows the direction, digits for age, letters for the rest. Shift click another title to sort by it where the first finds rows equal, the titles then show their place, 1 and 2. A click without shift sorts by that column alone again. Hover a title of a sortable column for the pointer and the hover color, the tag column has no type and does not sort. Drag the resize handle and let go over the title, it must not sort, a double click on the handle still fits the column. Right click a title for Sort A to Z, Sort Z to A, Then sort once another column sorts, and Clear sort, with the icons. Right click a cell for the same lines of its column, after Select and Select all, the tag cells have only Clear sort while the list sorts and the checkboxes none. The names have numbers, Ann 2 comes before Ann 10, and lower case names sort among the others. Some ages are empty, first in 1 to 9 and last in 9 to 1. Status sorts by the names of its choices, Paused, Running, Stopped. The rows keep alternating their backgrounds in the order shown",
   );
   //#region titles
-  const sort = state.ok_w<ListSort>([]);
+  const sort = state.ok_w<PersonSort>([]);
   const r = row(sec);
   const b = box(r, "multi selection, writable sort state", {
     width: "44rem",
@@ -150,7 +153,8 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
       ]),
     "Unknown and tag columns, left out": () =>
       void sort.write([
-        { column: "nope", direction: "asc" },
+        //Like a sort stored before an update of the app, the type only takes the columns of the list
+        { column: "nope" as "tag", direction: "asc" },
         { column: "tag", direction: "asc" },
       ]),
     Clear: () => void sort.write([]),
@@ -165,7 +169,7 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
     "A headless list has no titles, right click a cell for the lines to sort by its column",
   );
   //#region headless
-  const sort = state.ok_w<ListSort>([]);
+  const sort = state.ok_w<PersonSort>([]);
   box(sec, "headless", {
     width: "44rem",
     height: "12rem",
@@ -184,7 +188,7 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
     "The sort is a read only state, a click on a title does nothing, the titles have no pointer or hover color and their menus have no sort lines. Only the buttons change the sort, the icons follow",
   );
   //#region read_only
-  const sort = state.ok<ListSort>([{ column: "age", direction: "asc" }]);
+  const sort = state.ok<PersonSort>([{ column: "age", direction: "asc" }]);
   box(sec, "read only state", {
     width: "44rem",
     height: "12rem",
@@ -215,7 +219,7 @@ function show_sort(parent: HTMLElement, sort: State<ListSort>) {
   //#region changing_rows
   let next = 20;
   const rows = state.ok_w<Person[]>(array_from_length(next, person));
-  const sort = state.ok_w<ListSort>([{ column: "age", direction: "asc" }]);
+  const sort = state.ok_w<PersonSort>([{ column: "age", direction: "asc" }]);
   box(sec, "array state, reorder", {
     width: "44rem",
     height: "16rem",
@@ -285,7 +289,9 @@ const folder = (name: string, children: Entry[] | State<Entry[]>): Entry => ({
     file("readme.md", 2),
     folder("app", [file("main.ts", 30), file("index.html", 6)]),
   ]);
-  const sort = state.ok_w<ListSort>([{ column: "#key", direction: "asc" }]);
+  const sort = state.ok_w<ListSort<"size">>([
+    { column: "#key", direction: "asc" },
+  ]);
   box(sec, "tree sorted by the key field", {
     width: "30rem",
     height: "22rem",
@@ -361,7 +367,7 @@ const folder = (name: string, children: Entry[] | State<Entry[]>): Entry => ({
   const status = sec.appendChild(document.createElement("div"));
   status.style.fontFamily = "monospace";
   const r = row(sec);
-  const sort = state.ok_w<ListSort>([]);
+  const sort = state.ok_w<PersonSort>([]);
   const rows = state.ok_w<Person[]>([]);
   /**Runs the change and shows the time until the next frame is painted */
   const timed = (label: string, change: () => void) => {
@@ -438,7 +444,10 @@ const machine = (i: number): Machine => ({
   load: state.ok_w((i * 37) % 100),
 });
 
-function machine_list(rows: Machine[], sort: StateOrVal<ListSort>) {
+function machine_list(
+  rows: Machine[],
+  sort: StateOrVal<ListSort<"name" | "load" | "note">>,
+) {
   return list.container(
     {
       transform: (m: Machine) =>
@@ -512,7 +521,9 @@ function frame_meter(parent: HTMLElement) {
   );
   //#region live_values
   const machines = array_from_length(12, machine);
-  const sort = state.ok_w<ListSort>([{ column: "load", direction: "desc" }]);
+  const sort = state.ok_w<ListSort<"name" | "load" | "note">>([
+    { column: "load", direction: "desc" },
+  ]);
   box(sec, "loads as states", {
     width: "30rem",
     height: "18rem",

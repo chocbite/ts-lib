@@ -52,6 +52,8 @@ interface Person {
   active: boolean;
   status: Status;
 }
+/**A filter of the people list, by the keys of its columns */
+type PersonFilter = ListFilter<keyof Person>;
 const people = (): Person[] => [
   { name: "Ann", age: 31, active: true, status: "r" },
   { name: "Bob", age: 45, active: false, status: "p" },
@@ -60,7 +62,7 @@ const people = (): Person[] => [
 
 function people_list(
   options: {
-    filter?: StateOrVal<ListFilter>;
+    filter?: StateOrVal<PersonFilter>;
     column_search?: StateOrVal<boolean>;
   } = {},
 ) {
@@ -110,19 +112,19 @@ function people_list(
   return container;
 }
 
-const older = (than: number): ListCondition => ({
+const older = (than: number): ListCondition<keyof Person> => ({
   column: "age",
   type: "number",
   op: ">",
   value: than,
 });
-const named = (text: string): ListCondition => ({
+const named = (text: string): ListCondition<keyof Person> => ({
   column: "name",
   type: "string",
   op: "contains",
   value: text,
 });
-const status_is = (...value: Status[]): ListCondition => ({
+const status_is = (...value: Status[]): ListCondition<keyof Person> => ({
   column: "status",
   type: "enum",
   op: "in",
@@ -174,7 +176,7 @@ describe("List search groups", () => {
   });
 
   it("filters the rows of a list by a tree of conditions", () => {
-    const filter = state.ok_w<ListFilter>({ mode: "any", conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ mode: "any", conditions: [] });
     const container = people_list({ filter });
     void filter.write({ mode: "any", conditions: [older(40), named("dan")] });
     expect(shown(container)).toEqual(["Bob", "Dan"]);
@@ -207,6 +209,7 @@ describe("List search groups", () => {
             type: "group",
             mode: "all",
             conditions: [
+              // @ts-expect-error a column the list does not have, like in a filter stored before an update of the app
               { column: "gone", type: "string", op: "contains", value: "x" },
             ],
           },
@@ -220,7 +223,7 @@ describe("List search groups", () => {
 
 describe("List search groups and the cells", () => {
   it("edits the column in a cell while all of the root holds it and no group has it", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         older(30),
         { type: "group", mode: "any", conditions: [status_is("r")] },
@@ -275,7 +278,7 @@ describe("List search groups and the cells", () => {
   });
 
   it("keeps the mode of the root when a cell clears its column", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       mode: "all",
       conditions: [older(30)],
     });

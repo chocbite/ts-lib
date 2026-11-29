@@ -96,11 +96,11 @@ describe("List open all and close all", () => {
   it("has open all, and close all while a row is open, in the menu of the key header", () => {
     const container = make(tree());
     right_click(key_header(container));
-    expect(texts()).toEqual(["Open all"]);
+    expect(texts()).toEqual(["Open all", "Columns…"]);
     choose("Open all");
     expect(names(container)).toEqual(["a", "b", "c", "d"]);
     right_click(key_header(container));
-    expect(texts()).toEqual(["Open all", "Close all"]);
+    expect(texts()).toEqual(["Open all", "Close all", "Columns…"]);
     choose("Close all");
     expect(names(container)).toEqual(["a", "d"]);
   });
@@ -108,8 +108,8 @@ describe("List open all and close all", () => {
   it("has open all, and close all while a row is open, in the menu of every row, also without a header", () => {
     const container = make(tree(), true);
     const [a, d] = rows_of(container);
-    //The key field has the lines to sort by it after them
-    const sort = ["Sort A to Z", "Sort Z to A"];
+    //The key field has the lines to sort by it after them, and the line opening the panel of the columns
+    const sort = ["Sort A to Z", "Sort Z to A", "Columns…"];
     //Nothing open, nothing to close
     right_click(d.anchor as HTMLElement);
     expect(texts()).toEqual(["Open all", ...sort]);
@@ -148,12 +148,12 @@ describe("List open all and close all", () => {
     );
     document.body.append(container);
     right_click(container);
-    expect(texts()).toEqual(["Open all"]);
+    expect(texts()).toEqual(["Open all", "Columns…"]);
     choose("Open all");
     const bad = rows_of(container)[1];
     expect(bad.textContent).toContain("Bad row");
     right_click(bad);
-    expect(texts()).toEqual(["Open all", "Close all"]);
+    expect(texts()).toEqual(["Open all", "Close all", "Columns…"]);
     choose("Close all");
     expect(names(container)).toEqual(["a"]);
   });

@@ -101,6 +101,16 @@ class KeyboardKey extends Base {
     return "key";
   }
 
+  /**Ends the hold of the key going on without typing, see holdable */
+  #cancel?: () => void;
+
+  /**Ends a hold, a pointer pressed in a window is never let go in it once the window is gone,
+   * like when the keyboard opens in another browser window of the page while a key is held */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#cancel?.();
+  }
+
   static element_name_space(): string {
     return "onscreen-keyboard";
   }
@@ -160,6 +170,10 @@ class KeyboardKey extends Base {
       timer = undefined;
       popup?.remove();
       popup = undefined;
+    };
+    this.#cancel = () => {
+      stop();
+      held = false;
     };
     this.onpointerdown = (e) => {
       if (e.button !== 0) return;

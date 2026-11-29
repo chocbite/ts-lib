@@ -16,6 +16,8 @@ export interface ListMovableRow extends HTMLElement {
   readonly next_row: ListMovableRow | undefined;
   readonly first_sub_row: ListMovableRow | undefined;
   readonly movable: boolean;
+  /**Whether rows can be moved before and after it */
+  readonly placeable: boolean;
   readonly droppable: boolean;
   readonly selected: boolean;
   readonly multi_selected: boolean;
@@ -98,6 +100,8 @@ export class ListReorder<R> {
   #warn: ListWarn;
   /**Shows where rows are dropped in this list */
   #indicator: HTMLSpanElement;
+  /**Ends the press on a handle going on, without dropping */
+  #cancel?: () => void;
 
   constructor(
     container: HTMLElement,
@@ -129,6 +133,7 @@ export class ListReorder<R> {
 
   #press(row: AnyRow, handle: ListDragField, e: PointerEvent) {
     if (e.button !== 0 || !row.movable) return;
+    this.#cancel?.();
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
     const start_x = e.clientX;
@@ -169,6 +174,7 @@ export class ListReorder<R> {
       }
     };
     const end = (drop: boolean) => {
+      this.#cancel = undefined;
       handle.onpointermove = null;
       handle.onpointerup = null;
       handle.onpointercancel = null;
@@ -206,6 +212,12 @@ export class ListReorder<R> {
     handle.onpointerup = () => end(true);
     handle.onpointercancel = () => end(false);
     handle.onlostpointercapture = () => end(false);
+    this.#cancel = () => end(false);
+  }
+
+  /**Ends a press on a handle going on without dropping, for a list leaving its window, where the pointer is never let go */
+  cancel() {
+    this.#cancel?.();
   }
 
   /**Rows a drag from the row moves, the visible selected movable rows when the row is selected in multi mode
@@ -291,7 +303,7 @@ export class ListReorder<R> {
     //Not into itself or its own sub rows
     for (let up: AnyRow | undefined = parent; up; up = up.parent_row)
       if (rows.includes(up)) return false;
-    if (place.mode === "into" ? !place.row.droppable : !place.row.movable)
+    if (place.mode === "into" ? !place.row.droppable : !place.row.placeable)
       return false;
     const options = this.#options;
     if (!options.can_drop) return true;

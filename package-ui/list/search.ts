@@ -56,25 +56,26 @@ export type ListNumberOperator = "=" | "!=" | "<" | "<=" | ">" | ">=";
 export type ListRangeOperator = "between" | "not_between";
 
 /**A condition on the value of a column, part of a ListFilter, plain JSON so the app can store it
- * A row without a value of the type of the condition for the column does not meet it */
-export type ListCondition =
+ * A row without a value of the type of the condition for the column does not meet it
+ * @template C the keys of the columns, a list takes only conditions of its own columns */
+export type ListCondition<C extends string = string> =
   | {
-      column: string;
+      column: C;
       type: "string";
       op: ListStringOperator;
       value: string;
     }
-  | { column: string; type: "number"; op: ListNumberOperator; value: number }
+  | { column: C; type: "number"; op: ListNumberOperator; value: number }
   | {
-      column: string;
+      column: C;
       type: "number";
       op: ListRangeOperator;
       /**The ends of the range, in either order */
       value: [number, number];
     }
-  | { column: string; type: "bool"; value: boolean }
+  | { column: C; type: "bool"; value: boolean }
   | {
-      column: string;
+      column: C;
       type: "enum";
       /**Whether the value is one of the values, or none of them */
       op: "in" | "not_in";
@@ -86,20 +87,22 @@ export type ListCondition =
 export type ListFilterMode = "all" | "any" | "none";
 
 /**A group of conditions in a filter, combined by its mode, it can hold groups */
-export interface ListFilterGroup {
+export interface ListFilterGroup<C extends string = string> {
   type: "group";
   mode: ListFilterMode;
-  conditions: ListFilterItem[];
+  conditions: ListFilterItem<C>[];
 }
 
 /**A condition or a group of them */
-export type ListFilterItem = ListCondition | ListFilterGroup;
+export type ListFilterItem<C extends string = string> =
+  ListCondition<C> | ListFilterGroup<C>;
 
 /**A tree of conditions on the values of the columns, plain JSON so the app can store it
- * Its conditions combine by its mode, all of them when it has none, and an empty group is no condition */
-export interface ListFilter {
+ * Its conditions combine by its mode, all of them when it has none, and an empty group is no condition
+ * @template C the keys of the columns, a list takes only conditions of its own columns, like ListFilter<"name" | "age"> */
+export interface ListFilter<C extends string = string> {
   mode?: ListFilterMode;
-  conditions: ListFilterItem[];
+  conditions: ListFilterItem<C>[];
 }
 
 /**Whether the item is a group of conditions */
@@ -274,6 +277,7 @@ export interface ListSearchQuery {
   /**Whether values meet the conditions and have the text, giving the columns and the key text that have the text, ignoring case, undefined when not
    * The answer of a row can return it, the list then highlights the text, conditions are not highlighted, and it is truthy for a check like some
    * A value or the key text can be a state, it is read by its value, while a row answers the list follows the states it gives and asks the row again when one changes
+   * The text is not searched in the values of columns the user hid, their conditions still apply
    * @param values values by column key, they can be of data that has no row, like sub rows that are not open, a condition of a column without a value is not met
    * @param key text of the key field */
   match<K extends PropertyKey>(
@@ -288,12 +292,19 @@ export type ListSearchMode = "all" | "filter" | "hide";
 class Query implements ListSearchQuery {
   readonly text: string;
   readonly filter: ListFilter;
+  /**Columns the text is not searched in, the hidden columns of the list, their conditions still apply */
+  readonly #unseen?: ReadonlySet<PropertyKey>;
   /**Reads a state given to match while a row answers, so the row follows it, see list_search_reading */
   reader?: (source: State<unknown>) => unknown;
 
-  constructor(text: string, filter: ListFilter) {
+  constructor(
+    text: string,
+    filter: ListFilter,
+    unseen?: ReadonlySet<PropertyKey>,
+  ) {
     this.text = text;
     this.filter = filter;
+    this.#unseen = unseen?.size ? unseen : undefined;
   }
 
   match<K extends PropertyKey>(
@@ -331,7 +342,9 @@ class Query implements ListSearchQuery {
       return undefined;
     const columns: K[] = [];
     if (!this.text) return { columns, key: false };
+    const unseen = this.#unseen;
     for (const name in values) {
+      if (unseen?.has(name)) continue;
       const value = text_of(values[name]);
       if (
         (typeof value === "string" || typeof value === "number") &&
@@ -370,15 +383,17 @@ export function list_search_reading<F>(
 }
 
 /**The query of a search text and a filter, undefined for an empty or blank text without conditions, which is no search
- * Empty groups are left out of the filter */
+ * Empty groups are left out of the filter
+ * @param unseen columns the text is not searched in, as the user can not see them, their conditions still apply */
 export function list_search_query(
   text: string,
   filter: ListFilter = { conditions: [] },
+  unseen?: ReadonlySet<PropertyKey>,
 ): ListSearchQuery | undefined {
   const trimmed = text.trim().toLowerCase();
   const pruned = list_filter_prune(filter);
   return trimmed || pruned.conditions.length
-    ? new Query(trimmed, pruned)
+    ? new Query(trimmed, pruned, unseen)
     : undefined;
 }
 

@@ -39,6 +39,8 @@ class FormStepper<
   #step: number = 0;
   #start: number = 0;
   #live: boolean = false;
+  /**Ends the drag on the value or the hold of a step button going on, a drag is undone like a cancel */
+  #cancel?: () => void;
   #icon_dec = this.#stepper_func(
     this.appendChild(material_remove_rounded()),
     false,
@@ -79,10 +81,16 @@ class FormStepper<
     };
     let pointer_id: number | undefined;
     const reset = () => {
+      this.#cancel = undefined;
       this.selected = false;
       this.#value_box.contentEditable = "true";
       if (pointer_id !== undefined) {
-        this.#text.releasePointerCapture(pointer_id);
+        //A pointer that is gone, like a finger lifted in a window that closed, can not be released
+        try {
+          this.#text.releasePointerCapture(pointer_id);
+        } catch {
+          /* empty */
+        }
         pointer_id = undefined;
       }
       this.#text.onpointermove = null;
@@ -92,6 +100,7 @@ class FormStepper<
     this.#text.onpointerdown = (e) => {
       if (e.button === 0 && !this.selected) {
         e.stopPropagation();
+        this.#cancel?.();
         this.selected = true;
         const initial_val = this.buffer || 0;
         let moving = false;
@@ -122,7 +131,7 @@ class FormStepper<
           }
         };
         //A cancelled drag, like a touch turning into a scroll, is undone like Escape
-        this.#text.onpointercancel = () => {
+        this.#cancel = this.#text.onpointercancel = () => {
           reset();
           if (this.buffer !== undefined) this.new_value(this.buffer);
           else this.clear_value();
@@ -184,6 +193,13 @@ class FormStepper<
   /**Whether the text is the one last drawn from the value, nothing typed to revert*/
   #unchanged(): boolean {
     return (this.#value_box.textContent || "") === this.#shown;
+  }
+
+  /**Ends a drag on the value or a hold of a step button, a drag is undone like a cancel, a pointer pressed in a window is never let go in it once the window is gone,
+   * like a browser window of the page that closes while the app moves the stepper to another one */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#cancel?.();
   }
 
   focus(options?: FocusOptions): void {
@@ -332,15 +348,19 @@ class FormStepper<
         let scaler = 250;
         //The timers of the window of the element, the main window can be minimized, a hold ends with the press in that window
         const view = icon.ownerDocument.defaultView ?? window;
+        this.#cancel?.();
         const release = () => {
+          this.#cancel = undefined;
           view.clearInterval(interval);
           view.clearInterval(scaler_interval);
           view.clearTimeout(timeout);
           icon.onpointerup = null;
           icon.onpointercancel = null;
-          icon.releasePointerCapture(e.pointerId);
+          if (icon.hasPointerCapture(e.pointerId))
+            icon.releasePointerCapture(e.pointerId);
           icon.classList.remove("active");
         };
+        this.#cancel = release;
         icon.setPointerCapture(e.pointerId);
         icon.classList.add("active");
         const timeout = view.setTimeout(() => {

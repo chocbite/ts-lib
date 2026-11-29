@@ -43,12 +43,17 @@ const person = (i: number): Person => ({
   status: STATUSES[(i * 2) % STATUSES.length],
 });
 
+/**The filter of the people list, typed by the keys of its columns, so a state of it only takes them */
+type PersonFilter = ListFilter<
+  "name" | "age" | "city" | "active" | "status" | "tag"
+>;
+
 function people_list(
   amount: number,
   options: {
     search?: StateOrVal<string>;
     search_bar?: boolean;
-    filter?: StateOrVal<ListFilter>;
+    filter?: StateOrVal<PersonFilter>;
     column_search?: StateOrVal<boolean>;
   } = {},
   multi = false,
@@ -181,10 +186,10 @@ function people_list(
 {
   const sec = section(
     "Column search",
-    "Right click anywhere on the list, the search bar, the cells and their inputs included, for search columns, it shows a cell under the title of every column with a type. Name, age and city start with ~, a similar value, click in one: the caret is after the ~. Backspace it and type = != ^ $ !~ for text, or = != > < >= <= for age, ≥ ≤ ≠ from the symbol page work too, try >=40, =34, 30..40 for between and !=30..40 for not between. =4x on age is shown in red and does not filter. Active cycles any, yes and no with a press. The tag column has no type and no cell, the status column is an enum, a press on its cell folds down the choices to pick from, they stay until a press outside, escape or a press on the cell, clear all leaves them all out, and the search bar finds the names of the statuses. Its app button picks two. The cells combine with each other and the search bar, only the text of the bar is highlighted. Typing waits for the delay, enter searches right away, escape and the cross clear a cell. The app button gives age a range the cell can not edit, it shows it as a summary after &, the sign of the advanced filter, with a cross that clears it. Hide column search in the menu clears the filter. Check the header in touch mode, the checkbox stays at the height of the titles. The headless list shows only the cells, toggled by the button under it",
+    "Right click anywhere on the list, the search bar, the cells and their inputs included, for Column search, checked while the cells show, it shows a cell under the title of every column with a type. Search bar in the same menu hides the bar, which clears the text, and shows it again. Name, age and city start with ~, a similar value, click in one: the caret is after the ~. Backspace it and type = != ^ $ !~ for text, or = != > < >= <= for age, ≥ ≤ ≠ from the symbol page work too, try >=40, =34, 30..40 for between and !=30..40 for not between. =4x on age is shown in red and does not filter. Active cycles any, yes and no with a press. The tag column has no type and no cell, the status column is an enum, a press on its cell folds down the choices to pick from, they stay until a press outside, escape or a press on the cell, clear all leaves them all out, and the search bar finds the names of the statuses. Its app button picks two. The cells combine with each other and the search bar, only the text of the bar is highlighted. Typing waits for the delay, enter searches right away, escape and the cross clear a cell. The app button gives age a range the cell can not edit, it shows it as a summary after &, the sign of the advanced filter, with a cross that clears it. Hide column search in the menu clears the filter. Check the header in touch mode, the checkbox stays at the height of the titles. The headless list shows only the cells, toggled by the button under it",
   );
   //#region column_search
-  const filter = state.ok_w<ListFilter>({ conditions: [] });
+  const filter = state.ok_w<PersonFilter>({ conditions: [] });
   const column_search = state.ok_w(false);
   const r = row(sec);
   const b = box(r, "search_menu, search bar, multi selection", {
@@ -310,7 +315,7 @@ function people_list(
     "The dialog for conditions a cell can not make, like age between 30 and 50. Open it from the menu of a row, from the buttons of the app, or type & in a cell of the column search, which starts a new condition of that column. A row per condition: the column, the operator in words, the value and a button that removes it, between and not between for age give two values, the value is a text input for text and age, yes or no for active and the statuses to pick several of for status. Groups: the header of a group has its mode, all, any or none of these, Add condition, Add group and remove, nested groups are indented with a line on their left, the Collapse button of form under a nested group hides what is in it, with the animation, and the button then shows a line of what is in it, cut off with … when it is too long. The conditions and groups are spaced like the elements of form. The groups button of the app gives active and (younger than 30 or none of running), the active and status cells show it as summaries ending in …, typing in the name cell adds its condition under all of it. Nothing changes until Apply or enter in a value, Cancel and escape leave the filter as it was. Size the panel from its edges, taller the buttons stay at the bottom, lower only the conditions scroll. The focus goes back to where it was. Check it in touch mode",
   );
   //#region advanced_search
-  const filter = state.ok_w<ListFilter>({
+  const filter = state.ok_w<PersonFilter>({
     conditions: [
       { column: "age", type: "number", op: ">=", value: 30 },
       { column: "age", type: "number", op: "<=", value: 50 },
@@ -579,7 +584,7 @@ function folder_list(
     name: `Machine ${i + 1}`,
     load: state.ok_w((i * 37) % 100),
   }));
-  const filter = state.ok_w<ListFilter>({
+  const filter = state.ok_w<ListFilter<"name" | "load" | "note">>({
     conditions: [{ column: "load", type: "number", op: ">=", value: 50 }],
   });
   box(sec, "loads as states, search bar and column search", {

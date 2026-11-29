@@ -37,6 +37,8 @@ class FormSwitch<
   #switch: HTMLDivElement = this.appendChild(document.createElement("div"));
   #icon: SVGSVGElement | undefined;
   #prevent_click: boolean = false;
+  /**Ends the press on the knob going on, keeping a value moving it gave, like a cancel */
+  #cancel?: () => void;
 
   constructor() {
     super();
@@ -60,6 +62,7 @@ class FormSwitch<
     this.#switch.onpointerdown = (e) => {
       if (e.button === 0) {
         e.stopPropagation();
+        this.#cancel?.();
         this.#switch.classList.add("active");
         this.#switch.setPointerCapture(e.pointerId);
         let has_moved = false;
@@ -81,12 +84,15 @@ class FormSwitch<
           }
         };
         const release = () => {
+          this.#cancel = undefined;
           this.#switch.classList.remove("active");
-          this.#switch.releasePointerCapture(e.pointerId);
+          if (this.#switch.hasPointerCapture(e.pointerId))
+            this.#switch.releasePointerCapture(e.pointerId);
           this.#switch.onpointerup = null;
           this.#switch.onpointermove = null;
           this.#switch.onpointercancel = null;
         };
+        this.#cancel = release;
         this.#switch.onpointerup = (ev) => {
           ev.stopPropagation();
           release();
@@ -110,6 +116,13 @@ class FormSwitch<
   /**Focuses the knob, the input for warnings is hidden and can not take the focus*/
   focus(options?: FocusOptions): void {
     this.#switch.focus(options);
+  }
+
+  /**Ends a press on the knob, a pointer pressed in a window is never let go in it once the window is gone,
+   * like a browser window of the page that closes while the app moves the switch to another one */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#cancel?.();
   }
 
   set(options: FormSwitchOptions): this {

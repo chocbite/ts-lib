@@ -1,0 +1,38 @@
+//The panel of the columns, the list of them and the buttons
+//Same specificity as the content rule of the panel box, which comes first, so the panel fills it as a column
+//The panel fits the list until the user sizes it, then only the list scrolls and the buttons stay at the bottom
+composition-panel > div:nth-child(3) > list-columnsdialog {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0.5rem;
+
+  > list-container {
+    flex-grow: 1;
+    min-height: 0;
+  }
+
+  //A column that can not be hidden has no switch
+  form-switch.fixed {
+    visibility: hidden;
+  }
+
+  > .buttons {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.3rem;
+
+    //Pushes close to the right
+    > span {
+      flex-grow: 1;
+    }
+
+    //Form elements stack with a margin, but not the last, here they are in a row
+    > * {
+      margin: 0;
+    }
+  }
+}

@@ -36,7 +36,10 @@ const live = (
 /**A tree with values given as states, the names in the key field, it searches without waiting */
 function live_list(
   rows: StateOrVal<Live[]>,
-  options: { search?: StateOrVal<string>; filter?: StateOrVal<ListFilter> },
+  options: {
+    search?: StateOrVal<string>;
+    filter?: StateOrVal<ListFilter<"age" | "place">>;
+  },
 ) {
   const container = list.container(
     {
@@ -255,7 +258,10 @@ const found_below = (item: Node, query: ListSearchQuery): boolean =>
 /**A tree whose rows answer the search from the data, giving its states to match */
 function answer_list(
   rows: Node[],
-  options: { search?: StateOrVal<string>; filter?: StateOrVal<ListFilter> },
+  options: {
+    search?: StateOrVal<string>;
+    filter?: StateOrVal<ListFilter<"size">>;
+  },
 ) {
   const container = list.container(
     {

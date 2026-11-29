@@ -646,7 +646,6 @@ export function list_advanced_search(
   column: string | undefined,
   apply: (filter: ListFilter) => void,
 ) {
-  const previous = owner.ownerDocument.activeElement as HTMLElement | null;
   const content = ListAdvancedSearch.create(
     { title: "Advanced search", closable: true, min_width: 30 },
     columns,
@@ -655,7 +654,15 @@ export function list_advanced_search(
   content.start(filter);
   const started =
     column === undefined ? undefined : content.add_condition(column);
-  //However it closes, the focus goes back to where it was, unless the code that closed it moved the focus elsewhere
+  list_dialog(owner, content);
+  if (started) started.focus_value();
+  else content.focus();
+}
+
+/**Opens the content in a modal panel of the document of the owner, like the advanced search
+ * However it closes, the focus goes back to where it was, unless the code that closed it moved the focus elsewhere */
+export function list_dialog(owner: Element, content: ContentBase) {
+  const previous = owner.ownerDocument.activeElement as HTMLElement | null;
   void content.content_on_close().then(() => {
     //Any element that takes the focus, one made by another window is no instance of the HTMLElement of this one
     if (
@@ -673,6 +680,4 @@ export function list_advanced_search(
       previous.focus({ preventScroll: true });
   });
   comp.panel_container(owner).panel(content, { modal: true });
-  if (started) started.focus_value();
-  else content.focus();
 }

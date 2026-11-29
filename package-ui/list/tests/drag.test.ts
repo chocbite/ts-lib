@@ -25,6 +25,8 @@ type Rows = StateROSW<Node[], Option<{}>, Node[]>;
 interface Node {
   id: number;
   children?: Rows;
+  /**The row can not be moved */
+  fixed?: boolean;
 }
 
 type AnyRow = ListRow<any, any, any, any>;
@@ -51,6 +53,7 @@ function tree(
         ok({
           openable: Boolean(data.children),
           sub_rows: () => data.children ?? [],
+          movable: !data.fixed,
           values: { name: "n" + data.id },
         }),
       sub_rows: true,
@@ -375,6 +378,82 @@ describe("List reorder in one parent", () => {
     const warn = container.querySelector<HTMLInputElement>("input.list-warn")!;
     await expect.poll(() => warn.validationMessage).toBe("Locked");
     expect(rows_of(container).map((row) => row.label)).toEqual(["n1", "n2"]);
+  });
+});
+
+const alt_key = (element: Element, key: string, alt = true) =>
+  element.dispatchEvent(
+    new KeyboardEvent("keydown", { key, altKey: alt, bubbles: true }),
+  );
+
+describe("List rows that can not be moved", () => {
+  it("have no grip and are not dragged, other rows are moved before and after them", async () => {
+    const rows = state.ok_w([node(1), { ...node(2), fixed: true }, node(3)]);
+    const container = tree(rows);
+    const fixed = row_named(container, "n2");
+    expect(fixed.movable).toBe(false);
+    expect(getComputedStyle(handle(fixed), "::before").content).toBe("none");
+    await drag(fixed, at(row_named(container, "n3"), 0.9));
+    expect(document.querySelector(".list-drag-label")).toBeNull();
+    expect(ids(rows)).toEqual([1, 2, 3]);
+    await drag(row_named(container, "n1"), at(fixed, 0.9));
+    expect(ids(rows)).toEqual([2, 1, 3]);
+    await drag(row_named(container, "n3"), at(row_named(container, "n2"), 0.1));
+    expect(ids(rows)).toEqual([3, 2, 1]);
+  });
+
+  it("are not moved with alt and the arrow keys, other rows move past them", async () => {
+    const rows = state.ok_w([node(1), { ...node(2), fixed: true }, node(3)]);
+    const container = tree(rows);
+    const key_of = (name: string) =>
+      row_named(container, name).querySelector<HTMLElement>("list-keyfield")!;
+    alt_key(key_of("n2"), "ArrowUp");
+    await settle();
+    expect(ids(rows)).toEqual([1, 2, 3]);
+    alt_key(key_of("n1"), "ArrowDown");
+    await settle();
+    expect(ids(rows)).toEqual([2, 1, 3]);
+  });
+});
+
+describe("List reorder handles as the keyboard cell", () => {
+  /**A list without a key field, with checkboxes for multi */
+  const flat = (rows: Rows, multi = false) => {
+    const container = list.container(
+      {
+        transform: (data: Node) =>
+          ok({ movable: !data.fixed, values: { name: "n" + data.id } }),
+        reorder: {},
+        selection: multi
+          ? { mode: "multi", key: (data: Node) => data.id }
+          : undefined,
+      },
+      { columns: { name: list.column_string("Name") }, rows },
+    );
+    document.body.append(container);
+    return container;
+  };
+
+  it("takes the focus without a key field or checkboxes, the arrow keys go between rows and alt with them moves the row", async () => {
+    const rows = state.ok_w([node(1), node(2), { ...node(3), fixed: true }]);
+    const container = flat(rows);
+    const first = handle(rows_of(container)[0]);
+    expect(first.tabIndex).toBe(0);
+    first.focus();
+    alt_key(first, "ArrowDown", false);
+    expect(document.activeElement).toBe(handle(row_named(container, "n2")));
+    alt_key(document.activeElement!, "ArrowUp");
+    await settle();
+    expect(ids(rows)).toEqual([2, 1, 3]);
+    expect(document.activeElement).toBe(handle(row_named(container, "n2")));
+    //A row that can not be moved still takes the focus
+    alt_key(handle(row_named(container, "n1")), "ArrowDown", false);
+    expect(document.activeElement).toBe(handle(row_named(container, "n3")));
+  });
+
+  it("does not take the focus with a key field or checkboxes, they have it", () => {
+    for (const container of [tree(nodes(1)), flat(nodes(1), true)])
+      expect(handle(rows_of(container)[0]).tabIndex).toBe(-1);
   });
 });
 

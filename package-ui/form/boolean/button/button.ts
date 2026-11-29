@@ -45,6 +45,8 @@ class FormButton<
   #on_click?: () => void;
   #toggle?: boolean;
   #icon?: SVGSVGElement;
+  /**Ends the press going on like a cancel, by pointer, touch or key, a momentary button is let go and a toggle button does not toggle */
+  #cancel?: () => void;
 
   constructor() {
     super();
@@ -57,41 +59,49 @@ class FormButton<
     this.onpointerdown = (e) => {
       if (e.pointerType !== "touch" && e.button === 0) {
         e.stopPropagation();
+        this.#cancel?.();
         this.setPointerCapture(e.pointerId);
         if (!this.#toggle) this.set_value_check(true);
-        this.onpointerup = (ev) => {
-          ev.stopPropagation();
-          this.releasePointerCapture(ev.pointerId);
-          if (this.#toggle) this.set_value_check(!this.buffer);
-          else this.set_value_check(false);
+        const done = () => {
+          this.#cancel = undefined;
+          if (this.hasPointerCapture(e.pointerId))
+            this.releasePointerCapture(e.pointerId);
           this.onpointerup = null;
           this.onpointercancel = null;
         };
+        this.onpointerup = (ev) => {
+          ev.stopPropagation();
+          done();
+          if (this.#toggle) this.set_value_check(!this.buffer);
+          else this.set_value_check(false);
+        };
         //A cancelled press releases a momentary button and does not toggle a toggle button
-        this.onpointercancel = (ev) => {
-          this.releasePointerCapture(ev.pointerId);
+        this.#cancel = this.onpointercancel = () => {
+          done();
           if (!this.#toggle) this.set_value_check(false);
-          this.onpointerup = null;
-          this.onpointercancel = null;
         };
       }
     };
     this.ontouchstart = (e) => {
       e.stopPropagation();
+      this.#cancel?.();
       if (!this.#toggle) this.set_value_check(true);
+      const done = () => {
+        this.#cancel = undefined;
+        this.ontouchend = null;
+        this.ontouchcancel = null;
+      };
       this.ontouchend = (ev) => {
         ev.stopPropagation();
         if (ev.targetTouches.length === 0) {
+          done();
           if (this.#toggle) this.set_value_check(!this.buffer);
           else this.set_value_check(false);
-          this.ontouchend = null;
-          this.ontouchcancel = null;
         }
       };
-      this.ontouchcancel = () => {
+      this.#cancel = this.ontouchcancel = () => {
+        done();
         if (!this.#toggle) this.set_value_check(false);
-        this.ontouchend = null;
-        this.ontouchcancel = null;
       };
     };
     this.onkeydown = (e) => {
@@ -108,12 +118,18 @@ class FormButton<
                 e.stopPropagation();
                 e.preventDefault();
                 this.onkeyup = null;
+                this.#cancel = undefined;
                 if (this.#toggle) this.set_value_check(!this.buffer);
                 else this.set_value_check(false);
                 if (this.#on_click) this.#on_click();
                 break;
               }
             }
+          };
+          this.#cancel = () => {
+            this.#cancel = undefined;
+            this.onkeyup = null;
+            if (!this.#toggle) this.set_value_check(false);
           };
           break;
         }
@@ -123,6 +139,13 @@ class FormButton<
 
   focus(options?: FocusOptions): void {
     HTMLElement.prototype.focus.call(this, options);
+  }
+
+  /**Ends a press going on like a cancel, a pointer, touch or key pressed in a window is never let go in it once the window is gone,
+   * like a browser window of the page that closes while the app moves the button to another one */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#cancel?.();
   }
 
   set(options: FormButtonOptions): this {

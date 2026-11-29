@@ -65,7 +65,7 @@ const key = (
   );
 
 /**A list of numbers in the second window */
-function numbers(rows: number[], inputs: { sort?: State<ListSort> } = {}) {
+function numbers(rows: number[], inputs: { sort?: State<ListSort<"n">> } = {}) {
   const container = list.container(
     { transform: (n: number) => ok({ values: { n } }) },
     {
@@ -130,6 +130,129 @@ describe("List whose window goes away", () => {
     await main_frames();
     expect(data_of(container)).toEqual([2, 0, 1]);
   });
+
+  //A pointer pressed in the window is never let go in it once it is gone, the list ends what the press started when it leaves the window
+  const press = (target: Element, type: string, x: number, y: number) =>
+    target.dispatchEvent(
+      new PointerEvent(type, {
+        bubbles: true,
+        cancelable: true,
+        button: 0,
+        pointerId: 1,
+        clientX: x,
+        clientY: y,
+      }),
+    );
+
+  it("lets go of the rows it held for a pointer pressed in the window, and holds them again for a press in the main window", async () => {
+    const { sizes, container } = live();
+    await frames();
+    rows_of(container)[0].dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
+    gone(container);
+    sizes[0].set_ok(5);
+    await main_frames();
+    expect(data_of(container)).toEqual([1, 2, 0]);
+    //Nothing to set up again, a press finds the window the list is in
+    rows_of(container)[0].dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true }),
+    );
+    sizes[1].set_ok(9);
+    await main_frames();
+    expect(data_of(container)).toEqual([1, 2, 0]);
+    window.dispatchEvent(new PointerEvent("pointerup"));
+    await main_frames();
+    expect(data_of(container)).toEqual([2, 0, 1]);
+  });
+
+  it("ends the resize of a column, a pointer moving over the title after does not resize it", () => {
+    const { container } = live();
+    const header = container.querySelector<HTMLElement>("list-headerfield")!;
+    const sizer = header.firstElementChild!.lastElementChild as HTMLElement;
+    const grid = () =>
+      (container.firstElementChild as HTMLElement).style.gridTemplateColumns;
+    const start = sizer.getBoundingClientRect();
+    press(sizer, "pointerdown", start.left, start.top);
+    press(header, "pointermove", start.left + 40, start.top);
+    gone(container);
+    const after = grid();
+    press(header, "pointermove", start.left + 200, start.top);
+    expect(grid()).toBe(after);
+    expect(sizer.classList.contains("active")).toBe(false);
+  });
+
+  it("ends the move of a column, its title is not dimmed, no line shows and a click after does not move it", async () => {
+    const container = list.container(
+      { transform: (i: number) => ok({ values: { a: "a" + i, b: "b" + i } }) },
+      {
+        columns: { a: list.column_string("A"), b: list.column_string("B") },
+        rows: [1, 2],
+      },
+    );
+    doc.body.append(container);
+    const titles = () =>
+      [...container.querySelectorAll("list-headerfield")].map(
+        (header) => header.querySelector("span")!.textContent,
+      );
+    const [a, b] = [...container.querySelectorAll("list-headerfield")].map(
+      (header) => header.firstElementChild as HTMLElement,
+    );
+    const from = b.getBoundingClientRect();
+    const to = a.getBoundingClientRect().left + 2;
+    press(b, "pointerdown", from.left + 20, from.top + 5);
+    press(b, "pointermove", from.left + 10, from.top + 5);
+    press(b, "pointermove", to, from.top + 5);
+    await frames();
+    gone(container);
+    expect(b.parentElement!.classList.contains("moving")).toBe(false);
+    expect(
+      container.querySelector<HTMLElement>(".list-column-drop")?.hidden ?? true,
+    ).toBe(true);
+    press(b, "pointermove", to, from.top + 5);
+    press(b, "pointerup", to, from.top + 5);
+    expect(titles()).toEqual(["A", "B"]);
+    //A new press moves it in the main window
+    const at = b.getBoundingClientRect();
+    const left = a.getBoundingClientRect().left + 2;
+    press(b, "pointerdown", at.left + 20, at.top + 5);
+    press(b, "pointermove", at.left + 10, at.top + 5);
+    press(b, "pointermove", left, at.top + 5);
+    press(b, "pointerup", left, at.top + 5);
+    expect(titles()).toEqual(["B", "A"]);
+  });
+
+  it("ends the drag of a row, the row is not dimmed, no line shows and nothing is dropped", async () => {
+    const rows = state.ok_w([1, 2, 3]);
+    const container = list.container(
+      {
+        transform: (i: number) => ok({ values: { name: "n" + i } }),
+        sub_rows: true,
+        reorder: {},
+      },
+      { columns: { name: list.column_string("Name") }, rows },
+    );
+    container.style.height = "20rem";
+    doc.body.append(container);
+    const [first, , last] = rows_of(container);
+    const grip = first.querySelector<HTMLElement>(
+      ":scope > div > list-dragfield",
+    )!;
+    const start = grip.getBoundingClientRect();
+    const end = last.anchor!.getBoundingClientRect();
+    const to = { x: end.right + 20, y: end.top + end.height * 0.9 };
+    press(grip, "pointerdown", start.left + 2, start.top + 2);
+    press(grip, "pointermove", to.x, to.y);
+    await frames();
+    gone(container);
+    expect(first.classList.contains("dragging")).toBe(false);
+    expect(container.querySelector<HTMLElement>(".list-drop")!.hidden).toBe(
+      true,
+    );
+    press(grip, "pointerup", to.x, to.y);
+    await settle();
+    expect(rows.ok()).toEqual([1, 2, 3]);
+  });
 });
 
 describe("List in a second window", () => {
@@ -165,7 +288,7 @@ describe("List in a second window", () => {
   });
 
   it("moves the rows in the document of the list, not through the main document", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ListSort<"n">>([]);
     const container = numbers([1, 2, 3], { sort });
     const fragments = vi.spyOn(document, "createDocumentFragment");
     void sort.write([{ column: "n", direction: "desc" }]);
@@ -315,6 +438,53 @@ describe("List drag in a second window", () => {
     pointer(grip, "pointerup", to.x, to.y);
     await settle();
     expect(rows.ok()).toEqual([1, 2, 3]);
+  });
+});
+
+describe("List column move in a second window", () => {
+  it("shows the label in the window of the list, cancels with its escape and moves the column", async () => {
+    const container = list.container(
+      { transform: (i: number) => ok({ values: { a: "a" + i, b: "b" + i } }) },
+      {
+        columns: { a: list.column_string("A"), b: list.column_string("B") },
+        rows: [1, 2],
+      },
+    );
+    doc.body.append(container);
+    const titles = () =>
+      [...container.querySelectorAll("list-headerfield")].map(
+        (header) => header.querySelector("span")!.textContent,
+      );
+    const [a, b] = [...container.querySelectorAll("list-headerfield")].map(
+      (header) => header.firstElementChild as HTMLElement,
+    );
+    const press = (x: number, y: number) => {
+      const init = { bubbles: true, button: 0, pointerId: 1, clientY: y };
+      b.dispatchEvent(new PointerEvent("pointerdown", { ...init, clientX: x }));
+      b.dispatchEvent(
+        new PointerEvent("pointermove", { ...init, clientX: x - 10 }),
+      );
+      return (to: number) => {
+        b.dispatchEvent(
+          new PointerEvent("pointermove", { ...init, clientX: to }),
+        );
+        b.dispatchEvent(
+          new PointerEvent("pointerup", { ...init, clientX: to }),
+        );
+      };
+    };
+    const from = b.getBoundingClientRect();
+    const to = a.getBoundingClientRect().left + 2;
+    press(from.left + 20, from.top + 5);
+    await frames();
+    expect(doc.body.querySelector(".list-drag-label")).not.toBeNull();
+    expect(document.body.querySelector(".list-drag-label")).toBeNull();
+    doc.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", cancelable: true }),
+    );
+    expect(doc.body.querySelector(".list-drag-label")).toBeNull();
+    press(from.left + 20, from.top + 5)(to);
+    expect(titles()).toEqual(["B", "A"]);
   });
 });
 

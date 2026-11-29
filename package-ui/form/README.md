@@ -138,3 +138,7 @@ An element without a value has the `no-value` attribute, and these elements show
 ## Keyboard
 
 Text and number inputs revert typed text on Escape, with nothing to revert Escape is left to parents, like a prompt closing. Typed text is set as the value as soon as the field loses the focus, so a click on a button reads the new value, and on Enter, which is then left to parents, like a prompt submitting. With `live` the text inputs and the password write every change as it is typed, like for a search, so Escape has nothing to revert and is left to parents. Every text on the way is written, so it fits where any text can be written, numbers have no live typing for that reason. A switch toggles on Space, Enter is left to parents, like a form submitting. Buttons press on Enter and Space.
+
+## Presses that end without a release
+
+A press, drag or hold that the browser cancels ends like Escape: a momentary button is let go, a toggle button does not toggle, a drag of a slider or of the value of a stepper is undone, and the hold of a step button stops. The same happens when an element is taken out of its document while pressed, like when a browser window of the page closes and the app moves the element to another one, as the release of a pointer pressed in a window never comes once the window is gone. A resize of a multi line text keeps the height it has.

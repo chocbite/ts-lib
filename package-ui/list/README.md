@@ -28,6 +28,7 @@ Inputs:
 - `search` and `search_bar`: the text the rows are searched for, and a search bar above the list, see [Search](#search).
 - `filter` and `column_search`: conditions on the values of the columns, and the cells under the titles that edit them, see [Column search](#column-search).
 - `sort`: the columns the rows are sorted by, see [Sort](#sort).
+- `layout`: how the user arranged the columns, their order, which are hidden and their widths, see [Layout of the columns](#layout-of-the-columns).
 - `access`, like every element.
 
 ```ts
@@ -56,7 +57,7 @@ list.column({
 
 With the `observer` option every field gets the observer, so the states of a field are only subscribed while it is in view, see the base README. Without it they are subscribed while the field is in the document, which for a long list is every row.
 
-Row options besides `values`: `openable`, `opened`, `sub_rows` (with the `sub_rows` container option), `key_field`, `add_row`, `context_menu`, `selectable` and `search` (see [Search](#search)).
+Row options besides `values`: `openable`, `opened`, `sub_rows` (with the `sub_rows` container option), `key_field`, `add_row`, `context_menu`, `selectable`, `movable` (see [Reorder](#reorder)) and `search` (see [Search](#search)).
 
 With sub rows, add rows and error texts sit in the key field after the tree lines and run from the key column to the end of the row. A list can therefore have no value columns at all, `{}` as columns with the names as key field text.
 
@@ -102,19 +103,79 @@ Close all closes every open row, sub rows included, so every writable `opened` s
 
 ## Resizing columns
 
-Columns without a `fixed_width` get a handle at the right of their header, a double click on it resets the column. The first resize gives every auto width column the width it has, so only the dragged column changes. The key field column of sub rows never gets smaller than its widest key field needs for the indent, the opener, the icon and 4rem of the text, so it grows when deeper sub rows open. Text that does not fit wraps. A list without value columns has its key column fill the list until it is resized.
+Columns without a `fixed_width` get a handle at the right of their header, a double click on it gives the column its `init_width` again, or an automatic width without one. The first resize gives every auto width column the width it has, so only the dragged column changes, columns of the minimum or maximum width keep theirs. The "Width" submenu of the menu of a title sets the width without dragging, see [Moving and hiding](#moving-and-hiding). The widths go into the [layout](#layout-of-the-columns) once the resize ends, also those the other columns got, and a read only layout state has no handles. The key field column of sub rows never gets smaller than its widest key field needs for the indent, the opener, the icon and 4rem of the text, so it grows when deeper sub rows open. Text that does not fit wraps. A list without value columns has its key column fill the list until it is resized.
 
-A `headless` list has no handles, so `init_width` does not apply and columns without a `fixed_width` get an automatic width.
+A `headless` list has no handles, so `init_width` and the widths of the layout do not apply and columns without a `fixed_width` get an automatic width.
+
+## Layout of the columns
+
+The `layout` input is how the user arranged the columns, an input the user changes, like the sort:
+
+- **A fixed value** is where the columns start, moving and resizing them changes it.
+- **A writable state** is written when the user changes the columns, so the app can store it.
+- **A read only state** is only followed, the columns can not be moved or resized.
+- **Not given**, the columns start as their options say.
+
+It is plain JSON, an entry per column, in the order the columns show:
+
+```ts
+const layout = state.ok_w<ListLayout<"name" | "age" | "city">>([
+  { column: "city", width: 12 },
+  { column: "name" },
+  { column: "age", hidden: true },
+  { column: "#key", width: 20 },
+]);
+list.container(config, { columns, rows: users, layout });
+```
+
+- `column`: the key of the column, or `#key` for the key field column of a list with sub rows, which only takes a width, as it can not be moved or hidden.
+- `hidden`: whether the column is hidden. Without it the column is hidden when its `hidden` option is true.
+- `width`: the width in rem, written by resizing, or like `fixed_width`, `"auto"`, `"min"` or `"max"`, written by the width lines of the menu of the title. Auto shares the space left with the other auto columns, min is the width of the longest word of the column, its text wrapping at every space, and max the width of its widest cell, its text never wrapping. Without it the column has its `init_width`, and a column with a `fixed_width` ignores it. The key field column only takes a number.
+
+The columns the layout does not name come after the ones it names, in their own order, so a column added by an update of the app shows at the end. The first entry of a column counts. Entries of columns the list does not have are left out, and kept when the list writes the layout, so they apply again when the column comes back. An empty array arranges the columns by their options. A layout that changes the columns, also while the list is shown, moves the cells of the rows without making them again, and the arrangement stays when the `columns` input changes.
+
+### Moving and hiding
+
+The user moves a column by dragging its title sideways. The move starts once the pointer has gone a few pixels sideways, so a click on the title still sorts, and the click that ends a move does not. While it moves, the title is dimmed, a label with it follows the pointer and a line through the titles and the rows shows the gap it goes into, the column goes in front of the title past whose middle it is let go. The list scrolls sideways near its edges. Escape, or letting go away from the list, leaves the columns as they were. Hidden columns keep their places among the others. A touch on a title scrolls the list instead, the menu of the title moves it on touch.
+
+The menu of a title has "Move left" and "Move right", which move the column past the shown column next to it, a "Width" submenu, and "Hide column", after the lines of the sort, with "Columns…". The submenu has "Default" for a column with an `init_width`, which gives it that width again, "Auto", "Minimum width" and "Maximum content width", the one the column has checked, none after it was resized. The checkmarks follow a layout state also while the submenu is open. A column with a `fixed_width` has no submenu. The menu of a cell has "Hide column" for its column and "Columns…", after the lines of the sort, so a headless list hides and arranges its columns too. A list without sub rows always shows a column, so its last shown column has no "Hide column", and when a layout hides every column it shows the first anyway, it has something to right click to show the others again. A tree always shows its key column, so it can hide every value column. With a read only layout state the menus have none of these lines.
+
+### The panel of the columns
+
+"Columns…" opens a panel listing every column, the hidden ones too, in the order shown, also from `container.arrange_columns()` for a button of the app. Every change applies right away:
+
+- A switch per column shows or hides it. A column that can not be hidden has none, and the last shown column of a list without sub rows has a locked one, it can be hidden once another column shows.
+- Dragging the handle in front of a column moves it, also on touch, and alt with arrow up or down moves the column whose handle has the focus. The columns that can not be moved have no grip and stay first, a column moved in front of them goes back after them.
+- "Reset" arranges the columns by their options again, it writes an empty layout, the widths go too.
+- "Close", escape and the close button close it, the focus goes back to where it was.
+
+It is a modal panel of `composition` in the document of the list, like the advanced search. It follows the layout while it is open. A list with a read only layout state, or nothing to move or hide, does not open it.
+
+### The column options
+
+- `order`: where the column starts, the layout changes it.
+- `hidden`: the column starts hidden, until the layout shows it.
+- `hideable: false`: the column is always shown, its `hidden` and the layout are ignored.
+- `reorderable: false`: the column can not be dragged, it comes before the columns that can be moved, in its own order, wherever the layout has it, and nothing is dropped in front of it.
+
+### Hidden columns
+
+A hidden column has no title and its rows have no fields, `field_gen` and `field_apply` are not called for it, so hiding columns makes a big list cheaper. Showing it makes its fields then. The search text is not searched in hidden columns, so a row does not match on a value the user can not see, but the conditions of the filter on them still apply and the advanced search has them. The rows still sort by them.
+
+### Types
+
+The layout, the sort and the filter are typed by the column keys of the list, `ListLayout<"name" | "age">`, `ListSort<"name" | "age">` and `ListFilter<"name" | "age">`, so a column the list does not have is a type error. A state of them is made with the keys. A state of plain `ListLayout`, `ListSort` or `ListFilter` takes any column, so it is not accepted.
 
 ## The menu of the list
 
-A list with sub rows, multi mode selection or `search_menu` has a context menu of its own, a group of lines each:
+The list has a context menu of its own, a group of lines each:
 
 1. With sub rows, "Open all", and "Close all" while a row is open.
 2. In multi mode, "Select all" and "Deselect all".
 3. With `search_menu`, the lines of the search, see [The search menu](#the-search-menu).
+4. "Columns…", which opens the [panel of the columns](#the-panel-of-the-columns), unless the layout is a read only state or there is nothing to move or hide.
 
-It opens for a right click on any part of the list without a menu of its own: the headers, the titles with the lines of the sort in front, see [Sort](#sort), the search bar and the cells of the column search, their text inputs included, the space below the rows, a sub row without a menu, like an invalid one, and the add rows and error rows of sub rows. Rows put their own lines in front of it, see [Row menu](#row-menu). A list with none of these still takes the right clicks on it, the menu has no lines then and nothing opens, so the menu of the browser never opens on a list.
+Every line of the menus of the list has an icon. It opens for a right click on any part of the list without a menu of its own: the headers, the titles with the lines of the sort and of the column in front, see [Sort](#sort) and [Layout of the columns](#layout-of-the-columns), the search bar and the cells of the column search, their text inputs included, the space below the rows, a sub row without a menu, like an invalid one, and the add rows and error rows of sub rows. Rows put their own lines in front of it, see [Row menu](#row-menu). A list with none of these still takes the right clicks on it, the menu has no lines then and nothing opens, so the menu of the browser never opens on a list.
 
 ## Selection
 
@@ -185,14 +246,15 @@ The list adds lines in front of the row's own `context_menu`, each group with a 
 1. In lists with sub rows, "Open" or "Close" for a row that can be opened, not for a row with a read only `opened` state, then "Open all", and "Close all" while a row is open.
 2. "Select" or "Deselect" for a selectable row, then in multi mode "Select all" and "Deselect all".
 3. The lines to sort by the column of the cell that was right clicked, or by the key field, see [Sort](#sort).
-4. With `search_menu`, the lines of the search, see [The search menu](#the-search-menu).
-5. The row's own lines.
+4. "Hide column" for the column of the cell, and "Columns…", see [Layout of the columns](#layout-of-the-columns).
+5. With `search_menu`, the lines of the search, see [The search menu](#the-search-menu).
+6. The row's own lines.
 
-Groups 1, 2 and 4 without the lines of the row are the [menu of the list](#the-menu-of-the-list), so every row has them.
+Groups 1, 2, 5 and "Columns…" without the lines of the row are the [menu of the list](#the-menu-of-the-list), so every row has them.
 
 Nothing has to be done for it, `context_menu` stays a menu or a function giving an option of a menu.
 
-The menu is combined with `ctm.combine` of the context menu module when it opens, so it shows the open state and the selection at that moment (also for an `openable` state), and rows that are never right clicked cost nothing. A right click never changes the selection by itself, so the row line says "Select" or "Deselect" by the state of the row. A row with nothing to select, in a list without a menu of its own and without a column or key field to sort by, uses its own menu as it is, and has no menu without one.
+The menu is combined with `ctm.combine` of the context menu module when it opens, so it shows the open state and the selection at that moment (also for an `openable` state), and rows that are never right clicked cost nothing. A right click never changes the selection by itself, so the row line says "Select" or "Deselect" by the state of the row. A row with nothing to select, in a list without a menu of its own, without a column or key field to sort by and without columns the user can move or hide, uses its own menu as it is, and has no menu without one.
 
 ## Search
 
@@ -203,7 +265,7 @@ The `search` input is the text the rows are searched for, an input the user chan
 - **A read only state** is only followed, the search bar is locked.
 - **Not given**, the list starts without a search.
 
-`search_bar: true` shows a bar with a text input and a clear button above the list, the header sticks below it and escape clears it. Without the bar the search still applies, so the app can put its own field anywhere. An empty or blank text shows every row, otherwise the text is matched as part of a value, ignoring case.
+`search_bar: true` shows a bar with a text input and a clear button above the list, the header sticks below it and escape clears it. Without the bar the search still applies, so the app can put its own field anywhere. With `search_menu` the user shows and hides the bar from the menu, so `search_bar` is an input the user changes like the others: a writable state is written, a read only state has no line. An empty or blank text shows every row, otherwise the text is matched as part of a value, ignoring case.
 
 The search waits until the text has not changed for the `search_delay` of the configuration, 200 ms by default, so typing searches once the user pauses instead of at every key. The first text of the input, and enter, the clear button and escape in the bar, search right away. `search_delay: 0` searches at every change.
 
@@ -228,7 +290,7 @@ Each row answers with its `search` row option, a function of the query that give
 
 A row that matches is shown as it is, its sub rows are not filtered when it is open.
 
-A row without the option matches when the text is in one of its values or in its key field text, which are highlighted, and the search never opens it. Strings and numbers are matched as text, a state by its value, and anything else only through the `search_value(value)` option of its column, which gives a string or number for it, or a state of one, like the name of an object a node field shows. States are followed while the list searches, see [Live values](#live-values). The value of an enum column with `choices` is matched by the name of its choice.
+A row without the option matches when the text is in one of its values or in its key field text, which are highlighted, and the search never opens it. The values of [hidden columns](#layout-of-the-columns) are left out of the text search, also those an answer gives to `query.match`. Strings and numbers are matched as text, a state by its value, and anything else only through the `search_value(value)` option of its column, which gives a string or number for it, or a state of one, like the name of an object a node field shows. States are followed while the list searches, see [Live values](#live-values). The value of an enum column with `choices` is matched by the name of its choice.
 
 A value can also be given as `{ value, text }`, a value shown as a text: the search text matches the text and conditions check the value, the way an enum value is shown by its name.
 
@@ -296,10 +358,10 @@ A changed search applies to every row at once. The changes of states are applied
 
 ### Column search
 
-The `filter` input holds conditions on the values of the columns. A row matches when it meets every condition and has the search text, and only the text is highlighted. It is plain JSON, so the app can store it in a state and restore it, and conditions of columns the list does not have are left out, like after an update of the app:
+The `filter` input holds conditions on the values of the columns. A row matches when it meets every condition and has the search text, and only the text is highlighted. It is plain JSON typed by the column keys of the list, so the app can store it in a state and restore it, and conditions of columns the list does not have are left out, like after an update of the app:
 
 ```ts
-const filter = state.ok_w<ListFilter>({
+const filter = state.ok_w<ListFilter<"name" | "age" | "active">>({
   conditions: [
     { column: "age", type: "number", op: ">=", value: 30 },
     { column: "name", type: "string", op: "contains", value: "an" },
@@ -321,7 +383,7 @@ The filter is a tree. Its `mode` says how its conditions combine: `"all"` of the
 
 ```ts
 //Active, and younger than 20 or paused
-const filter = state.ok_w<ListFilter>({
+const filter = state.ok_w<ListFilter<"name" | "age" | "active" | "status">>({
   conditions: [
     { column: "active", type: "bool", value: true },
     {
@@ -396,7 +458,9 @@ search: (query) =>
 
 With `search_menu: true` in the configuration the [menu of the list](#the-menu-of-the-list) and the menus of the rows get the lines of the search:
 
-- "Search columns" or "Hide column search", unless `column_search` is a read only state. Search columns needs a column with a type. Hiding also clears the filter, so no filter that can not be seen stays.
+- "Search bar", checked while the bar shows, a click shows or hides it, unless `search_bar` is a read only state. Hiding it also clears the search text, so no text that can not be seen stays.
+- "Column search", checked while the cells show, a click shows or hides them, unless `column_search` is a read only state. It needs a shown column with a type to show them. Hiding them also clears the filter, so no filter that can not be seen stays.
+- The checkmarks follow the states of the inputs, also while the menu is open.
 - "Advanced search…", while there is a column with a type and the filter is not a read only state, see below.
 - "Clear search", while there is a text or a filter the user can change, clears both.
 
@@ -419,10 +483,10 @@ The `sort` input is the columns the rows are sorted by, an input the user change
 - **A read only state** is only followed, the titles do not sort and their menus have no sort lines.
 - **Not given**, the rows start in the order of the data.
 
-It is plain JSON. The first column sorts the rows, each next one sorts the rows the ones before it find equal, and rows every column finds equal keep the order of the data, in both directions. An empty array shows the rows in the order of the data. Columns the list does not have or can not sort by are left out, and a column given again counts once:
+It is plain JSON, typed by the column keys of the list. The first column sorts the rows, each next one sorts the rows the ones before it find equal, and rows every column finds equal keep the order of the data, in both directions. An empty array shows the rows in the order of the data. Columns the list does not have or can not sort by are left out, like those of a sort stored before an update of the app, and a column given again counts once:
 
 ```ts
-const sort = state.ok_w<ListSort>([
+const sort = state.ok_w<ListSort<"name" | "age" | "city">>([
   { column: "city", direction: "asc" },
   { column: "age", direction: "desc" },
 ]);
@@ -444,7 +508,7 @@ A headless list has no titles, the user sorts it with the menus of its cells.
 In a list with sub rows the key field sorts by its text, as a string, with the column name `#key`. A key of a column can not start with `#` without quotes, so it is no column. The header of the key column sorts like a title, the open all and close all buttons in it do not sort. In a list without sub rows, which has no key field, `#key` is left out.
 
 ```ts
-const sort = state.ok_w<ListSort>([
+const sort = state.ok_w<ListSort<"size">>([
   { column: "#key", direction: "asc" },
   { column: "size", direction: "desc" },
 ]);
@@ -510,7 +574,7 @@ Changed rows are placed once a frame, together. Placing rows makes the browser r
 
 ## Reorder
 
-The `reorder` option adds a column of drag handles in front of the rows, before the selection column. Rows are moved by dragging their handle, or with alt and arrow up or down in the key field or selection cell.
+The `reorder` option adds a column of drag handles in front of the rows, before the selection column. Rows are moved by dragging their handle, or with alt and arrow up or down in the keyboard cell of the row: the key field, else the selection cell. A list without either has its handles take the keyboard, so its rows can be gone through with the arrow keys and moved with alt and them.
 
 ```ts
 const group = list.drag_group<File>();
@@ -528,6 +592,7 @@ list.container(
 ```
 
 - Only rows in a writable array state can be moved, they show a handle. Rows of a plain array or a read only state have an empty handle cell.
+- A row with `movable: false` in its row options has an empty handle cell too, it is neither dragged nor moved with the keys, but rows can be moved before and after it, past it with the keys, and in a multi mode drag it stays where it is.
 - While the list sorts, the handles are dimmed and nothing moves rows, the sort decides the order, see [Sort](#sort).
 - Like the selection, the list only writes the moves to the rows states, the rows move when the states give the change back. A rejected write leaves the rows where they are and shows the reason at the row, like the form elements do.
 - A drop goes before or after a row, or into an openable row as its last sub rows. Dropping after an open row puts the rows first in its sub rows. Hovering into a closed row opens it after a moment, and a drop into it opens it. Below the last row drops at the end. Escape cancels a drag.

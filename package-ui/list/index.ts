@@ -52,5 +52,6 @@ export type {
   ListSortKey,
   ListSortValue,
 } from "./sort";
+export type { ListLayout, ListLayoutColumn, ListLayoutWidth } from "./layout";
 
 export default list;

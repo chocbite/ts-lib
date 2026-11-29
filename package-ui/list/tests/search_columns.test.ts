@@ -7,7 +7,7 @@ import {
   type StateOrVal,
 } from "@chocbite/ts-lib/state";
 import { afterEach, describe, expect, expectTypeOf, it } from "vitest";
-import list from "..";
+import list, { type ListLayout } from "..";
 import type { ListRow } from "../row";
 import {
   list_search_query,
@@ -84,6 +84,8 @@ interface Person {
   note: string;
   status: Status;
 }
+/**A filter of the people list, by the keys of its columns */
+type PersonFilter = ListFilter<keyof Person>;
 const person = (
   name: string,
   age: number,
@@ -129,10 +131,11 @@ const person_columns = () => ({
 function people_list(
   rows: Person[] | State<Person[]>,
   options: {
-    filter?: StateOrVal<ListFilter>;
+    filter?: StateOrVal<PersonFilter>;
     column_search?: StateOrVal<boolean>;
     search?: StateOrVal<string>;
-    search_bar?: boolean;
+    search_bar?: StateOrVal<boolean>;
+    layout?: StateOrVal<ListLayout<keyof Person>>;
   } = {},
   config: { headless?: boolean; search_menu?: boolean; delay?: number } = {},
 ) {
@@ -282,7 +285,7 @@ describe("List column search", () => {
   });
 
   it("filters the rows whose value contains the text of a text cell, and writes the filter", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     type_in(cell(container, 0), "AN");
     expect(shown(container)).toEqual(["Ann", "Dan"]);
@@ -308,7 +311,7 @@ describe("List column search", () => {
   });
 
   it("finds numbers as text with ~, and compares them with the other operators", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     const age = cell(container, 1);
     type_in(age, "~4");
@@ -339,7 +342,7 @@ describe("List column search", () => {
   });
 
   it("finds numbers between two with .., and not between with !=", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     const age = cell(container, 1);
     type_in(age, "30..50");
@@ -367,7 +370,7 @@ describe("List column search", () => {
   });
 
   it("writes a range from the app with .. and not between with !=", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: "between", value: [30, 50] },
       ],
@@ -385,7 +388,7 @@ describe("List column search", () => {
   });
 
   it("finds a text that ends with $", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     type_in(cell(container, 0), "$AN");
     expect(shown(container)).toEqual(["Dan"]);
@@ -419,7 +422,7 @@ describe("List column search", () => {
   });
 
   it("matches a whole text with =, not it with != and leaves out a text with !~", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     const name = cell(container, 0);
     type_in(name, "=ann");
@@ -440,7 +443,7 @@ describe("List column search", () => {
   });
 
   it("keeps what is typed while it means the same, and clears to ~ with escape and the cross", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     const age = cell(container, 1);
     const input = age.querySelector("input")!;
@@ -489,7 +492,7 @@ describe("List column search", () => {
   });
 
   it("follows a filter state, and shows conditions it can not edit as a summary that clears", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">", value: 30 },
         { column: "age", type: "number", op: "<", value: 40 },
@@ -515,6 +518,7 @@ describe("List column search", () => {
       filter: {
         conditions: [
           { column: "active", type: "bool", value: false },
+          // @ts-expect-error a column the list does not have, like in a filter stored before an update of the app
           { column: "gone", type: "string", op: "contains", value: "zzz" },
         ],
       },
@@ -523,7 +527,7 @@ describe("List column search", () => {
   });
 
   it("is locked by a read only filter state", () => {
-    const filter = state.ok<ListFilter>({
+    const filter = state.ok<PersonFilter>({
       conditions: [
         { column: "name", type: "string", op: "contains", value: "b" },
       ],
@@ -575,19 +579,22 @@ describe("List column search", () => {
 });
 
 describe("List search menu", () => {
-  it("has search columns and clear search in the menus of the rows, the headers and the list", () => {
+  it("has the search bar, column search and clear search in the menus of the rows, the headers and the list", () => {
     const column_search = state.ok_w(false);
     const container = people_list(people(), { column_search, search: "a" });
-    //The cell has the lines to sort by its column in front
+    //The cell has the lines to sort by its column in front, then the lines of its column
     right_click(row_named(container, "Ann").anchor!);
     expect(texts()).toEqual([
       "Sort A to Z",
       "Sort Z to A",
-      "Search columns",
+      "Hide column",
+      "Columns…",
+      "Search bar",
+      "Column search",
       "Advanced search…",
       "Clear search",
     ]);
-    choose("Search columns");
+    choose("Column search");
     expect(column_search.get().value).toBe(true);
     //The title has the lines sorting by its column in front
     right_click(
@@ -596,15 +603,25 @@ describe("List search menu", () => {
     expect(texts()).toEqual([
       "Sort A to Z",
       "Sort Z to A",
-      "Hide column search",
+      "Move right",
+      "Hide column",
+      "Columns…",
+      "Search bar",
+      //Checked while it is shown
+      "Column search✓",
       "Advanced search…",
       "Clear search",
     ]);
     choose("Clear search");
     expect(shown(container)).toEqual(ALL);
     right_click(container);
-    expect(texts()).toEqual(["Hide column search", "Advanced search…"]);
-    choose("Hide column search");
+    expect(texts()).toEqual([
+      "Search bar",
+      "Column search✓",
+      "Advanced search…",
+      "Columns…",
+    ]);
+    choose("Column search");
     expect(column_search.get().value).toBe(false);
   });
 
@@ -615,7 +632,13 @@ describe("List search menu", () => {
       column_search: true,
     });
     const bar = container.querySelector<HTMLElement>("list-searchbar input")!;
-    const lines = ["Hide column search", "Advanced search…", "Clear search"];
+    const lines = [
+      "Search bar✓",
+      "Column search✓",
+      "Advanced search…",
+      "Clear search",
+      "Columns…",
+    ];
     for (const target of [
       bar,
       cell(container, 0).querySelector("input")!,
@@ -630,34 +653,73 @@ describe("List search menu", () => {
   });
 
   it("clears the filter when the column search is hidden from the menu", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [{ column: "age", type: "number", op: "=", value: 45 }],
     });
     const container = people_list(people(), { filter, column_search: true });
     right_click(header_cells(container)[0]);
-    choose("Hide column search");
+    choose("Column search");
     expect(filter.get().value).toEqual({ conditions: [] });
     expect(shown(container)).toEqual(ALL);
   });
 
-  it("has no line to search columns for a read only column search state", () => {
+  it("has no line for the column search or the search bar when they are read only states", () => {
     const container = people_list(people(), {
       column_search: state.ok(false).read_only,
+      search_bar: state.ok(true).read_only,
     });
     right_click(header_cells(container)[0]);
-    expect(texts()).not.toContain("Search columns");
+    expect(
+      texts().filter(
+        (text) =>
+          text.startsWith("Column search") || text.startsWith("Search bar"),
+      ),
+    ).toEqual([]);
+  });
+
+  it("shows and hides the search bar from the menu, hiding it clears the text, and the checkmark follows the state", () => {
+    const search_bar = state.ok_w(false);
+    const search = state.ok_w("an");
+    const container = people_list(people(), { search_bar, search });
+    right_click(container);
+    expect(texts()[0]).toBe("Search bar");
+    //The line has the state, so it shows a change while the menu is open
+    search_bar.set_ok(true);
+    expect(texts()[0]).toBe("Search bar✓");
+    search_bar.set_ok(false);
+    choose("Search bar");
+    expect(search_bar.ok()).toBe(true);
+    expect(container.querySelector("list-searchbar")).not.toBeNull();
+    right_click(container);
+    choose("Search bar");
+    expect(search_bar.ok()).toBe(false);
+    expect(container.querySelector("list-searchbar")).toBeNull();
+    //A text that can not be seen is not left searching
+    expect(search.ok()).toBe("");
+  });
+
+  it("keeps the search bar it shows from the menu without a search bar input", () => {
+    const container = people_list(people());
+    right_click(container);
+    choose("Search bar");
+    expect(container.querySelector("list-searchbar")).not.toBeNull();
+    right_click(container);
+    expect(texts()[0]).toBe("Search bar✓");
+    choose("Search bar");
+    expect(container.querySelector("list-searchbar")).toBeNull();
   });
 
   it("has no search lines without search_menu", () => {
+    //A read only layout leaves out the lines of the columns
     const container = people_list(
       people(),
-      { search: "a" },
+      { search: "a", layout: state.ok<ListLayout<keyof Person>>([]).read_only },
       { search_menu: false },
     );
     //The cells of the rows have only the lines to sort by their column
     right_click(row_named(container, "Ann").anchor!);
     expect(texts()).toEqual(["Sort A to Z", "Sort Z to A"]);
-    //Outside a cell the row and the list have no lines, they take the right click, so the browser menu does not open
+    //Outside a cell the row and the list have no lines then, they take the right click, so the browser menu does not open
     for (const target of [row_named(container, "Ann"), container]) {
       //A menu of the test before can still be open, no menu opens over it
       const before = options();
@@ -685,7 +747,7 @@ describe("List column search of an enum", () => {
     panel(container)?.checkVisibility() ?? false;
 
   it("folds down the choices under the cell, a press on one filters by it, and the cell shows the names", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter, column_search: true });
     expect(status(container).localName).toBe("list-searchenum");
     expect(open(container)).toBe(false);
@@ -743,7 +805,7 @@ describe("List column search of an enum", () => {
   });
 
   it("has clear all over the choices, which leaves them all out and stays open", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "status", type: "enum", op: "in", value: ["r", "s"] },
       ],
@@ -763,7 +825,7 @@ describe("List column search of an enum", () => {
 
   it("does not fold down for a read only filter state", () => {
     const container = people_list(people(), {
-      filter: state.ok<ListFilter>({ conditions: [] }).read_only,
+      filter: state.ok<PersonFilter>({ conditions: [] }).read_only,
       column_search: true,
     });
     status(container).click();

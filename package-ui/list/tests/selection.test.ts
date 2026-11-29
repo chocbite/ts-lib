@@ -787,6 +787,8 @@ describe("List selection checkboxes and radio buttons", () => {
 describe("List selection in the row menu", () => {
   //A cell of the name column has the lines to sort by it after the select lines
   const sort = ["Sort A to Z", "Sort Z to A"];
+  //Then in a tree the lines of the column, its only column can be hidden as the key column stays
+  const column = ["Hide column", "Columns…"];
   const right_click = (element: HTMLElement) =>
     element.dispatchEvent(
       new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
@@ -971,7 +973,14 @@ describe("List selection in the row menu", () => {
     );
     const row = rows_of(container)[0];
     right_click(cell(row));
-    expect(texts()).toEqual(["Open", "Open all", "Select", ...sort, "Line"]);
+    expect(texts()).toEqual([
+      "Open",
+      "Open all",
+      "Select",
+      ...sort,
+      ...column,
+      "Line",
+    ]);
     choose("Open");
     expect(row.open).toBe(true);
     right_click(cell(row));
@@ -980,7 +989,7 @@ describe("List selection in the row menu", () => {
     expect(row.open).toBe(false);
     //A row that can not be opened has no open line, open all is of the list
     right_click(cell(rows_of(container)[1]));
-    expect(texts()).toEqual(["Open all", "Select", ...sort]);
+    expect(texts()).toEqual(["Open all", "Select", ...sort, ...column]);
     choose("Select");
 
     const plain = list.container(
@@ -1000,15 +1009,15 @@ describe("List selection in the row menu", () => {
     );
     document.body.append(plain);
     right_click(cell(rows_of(plain)[0]));
-    expect(texts()).toEqual(["Open", "Open all", ...sort]);
+    expect(texts()).toEqual(["Open", "Open all", ...sort, ...column]);
     choose("Open");
     expect(rows_of(plain).length).toBe(3);
     //Not openable and nothing else gives only the lines of the list, close all while a row is open
     right_click(cell(rows_of(plain)[2]));
-    expect(texts()).toEqual(["Open all", "Close all", ...sort]);
+    expect(texts()).toEqual(["Open all", "Close all", ...sort, ...column]);
     choose("Close all");
     right_click(cell(rows_of(plain)[1]));
-    expect(texts()).toEqual(["Open all", ...sort]);
+    expect(texts()).toEqual(["Open all", ...sort, ...column]);
     choose("Open all");
     expect(rows_of(plain).length).toBe(3);
   });
@@ -1033,10 +1042,10 @@ describe("List selection in the row menu", () => {
     document.body.append(container);
     const row = rows_of(container)[0];
     right_click(cell(row));
-    expect(texts()).toEqual(["Open all", ...sort]);
+    expect(texts()).toEqual(["Open all", ...sort, ...column]);
     openable.set_ok(true);
     right_click(cell(row));
-    expect(texts()).toEqual(["Open", "Open all", ...sort]);
+    expect(texts()).toEqual(["Open", "Open all", ...sort, ...column]);
     choose("Open");
     expect(row.open).toBe(true);
   });

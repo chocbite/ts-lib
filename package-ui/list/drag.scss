@@ -12,7 +12,14 @@ list-dragfield {
   user-select: none;
   //The handle drags, it does not pan the list
   touch-action: none;
+  outline: none;
   border-right: 1px solid var(--list-colors-border-column);
+
+  //The keyboard cell of a list without a key field or checkboxes
+  &:focus-visible:not(.click-focus) {
+    outline: 2px solid var(--list-colors-focus-normal);
+    outline-offset: -2px;
+  }
 
   &::before {
     @include icons.material-symbols-rounded;

@@ -39,6 +39,8 @@ class FormSlider<
   #step: number = 0;
   #start: number = 0;
   #live: boolean = false;
+  /**Ends the drag or hold of a step button going on, a drag is undone like a cancel */
+  #cancel?: () => void;
   #icon_dec = this.#stepper_func(
     this.appendChild(material_remove_rounded()),
     false,
@@ -65,6 +67,7 @@ class FormSlider<
       if (e.pointerType !== "mouse" && !this.#slider.contains(e.target as Node))
         return;
       e.stopPropagation();
+      this.#cancel?.();
       this.#slider.classList.add("active");
       this.selected = true;
       const box = this.#slider.getBoundingClientRect();
@@ -100,9 +103,11 @@ class FormSlider<
           this.#move_slide(perc);
         };
         const reset = () => {
+          this.#cancel = undefined;
           this.#slider.classList.remove("active");
           this.selected = false;
-          this.#slider.releasePointerCapture(e.pointerId);
+          if (this.#slider.hasPointerCapture(e.pointerId))
+            this.#slider.releasePointerCapture(e.pointerId);
           this.#slider.onpointermove = null;
           this.#slider.onpointerup = null;
           this.#slider.onpointercancel = null;
@@ -116,7 +121,7 @@ class FormSlider<
           if (!this.#live) this.set_value_limit(value);
         };
         //A cancelled drag, like a touch turning into a scroll, is undone like Escape
-        this.#slider.onpointercancel = () => {
+        this.#cancel = this.#slider.onpointercancel = () => {
           reset();
           if (this.buffer !== undefined) this.new_value(this.buffer);
           else this.clear_value();
@@ -139,9 +144,11 @@ class FormSlider<
           this.#move_absolute(ev.clientX + offset);
         };
         const reset = () => {
+          this.#cancel = undefined;
           this.#slider.classList.remove("active");
           this.selected = false;
-          this.#slider.releasePointerCapture(e.pointerId);
+          if (this.#slider.hasPointerCapture(e.pointerId))
+            this.#slider.releasePointerCapture(e.pointerId);
           this.#slider.onpointermove = null;
           this.#slider.onpointerup = null;
           this.#slider.onpointercancel = null;
@@ -153,7 +160,7 @@ class FormSlider<
           this.#move_absolute(ev.clientX + offset, value);
         };
         //A cancelled drag, like a touch turning into a scroll, is undone like Escape
-        this.#slider.onpointercancel = () => {
+        this.#cancel = this.#slider.onpointercancel = () => {
           reset();
           if (this.buffer !== undefined) this.new_value(this.buffer);
           else this.clear_value();
@@ -180,6 +187,13 @@ class FormSlider<
 
   focus(options?: FocusOptions): void {
     this.#slider.focus(options);
+  }
+
+  /**Ends a drag or a hold of a step button, a drag is undone like a cancel, a pointer pressed in a window is never let go in it once the window is gone,
+   * like a browser window of the page that closes while the app moves the slider to another one */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#cancel?.();
   }
 
   protected apply_unit(unit: string | undefined): void {
@@ -346,15 +360,19 @@ class FormSlider<
         let scaler = 250;
         //The timers of the window of the element, the main window can be minimized, a hold ends with the press in that window
         const view = icon.ownerDocument.defaultView ?? window;
+        this.#cancel?.();
         const release = () => {
+          this.#cancel = undefined;
           view.clearInterval(interval);
           view.clearInterval(scaler_interval);
           view.clearTimeout(timeout);
           icon.onpointerup = null;
           icon.onpointercancel = null;
-          icon.releasePointerCapture(e.pointerId);
+          if (icon.hasPointerCapture(e.pointerId))
+            icon.releasePointerCapture(e.pointerId);
           icon.classList.remove("active");
         };
+        this.#cancel = release;
         icon.setPointerCapture(e.pointerId);
         icon.classList.add("active");
         const timeout = view.setTimeout(() => {

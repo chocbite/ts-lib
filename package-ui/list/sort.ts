@@ -17,16 +17,18 @@ export type ListSortKeyField = "#key";
 /**The column name of the key field in the sort, no key of a column can start with # without quotes, so it is not one */
 export const LIST_SORT_KEY_FIELD: ListSortKeyField = "#key";
 
-/**A column the list sorts by */
-export interface ListSortKey {
+/**A column the list sorts by
+ * @template C the keys of the columns */
+export interface ListSortKey<C extends string = string> {
   /**Key of the column, or #key for the text of the key field in a list with sub rows */
-  column: string;
+  column: C | ListSortKeyField;
   direction: ListSortDirection;
 }
 
 /**The columns the rows are sorted by, the first sorts the rows, each next one sorts the rows the ones before it find equal, plain JSON so the app can store it
- * Rows all columns find equal keep the order of the data */
-export type ListSort = ListSortKey[];
+ * Rows all columns find equal keep the order of the data
+ * @template C the keys of the columns, a list takes only its own columns, like ListSort<"name" | "age"> */
+export type ListSort<C extends string = string> = ListSortKey<C>[];
 
 /**A value of a row the list sorts by, strings in the order of the language with numbers in them by number, numbers by number and false before true
  * An empty value, undefined, null, NaN or an empty string, comes before every other, so first A to Z and last Z to A */

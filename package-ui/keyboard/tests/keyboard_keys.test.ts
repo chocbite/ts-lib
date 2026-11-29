@@ -532,4 +532,26 @@ describe("Keyboard keys in another document, like a browser window of the page",
     close();
     frame.remove();
   });
+
+  it("ends the hold of a key when the keyboard leaves its window, what it types does not show after", async () => {
+    const frame = document.body.appendChild(document.createElement("iframe"));
+    const input = frame.contentDocument!.body.appendChild(document.createElement("input"));
+    keyboard_open(input, KeyboardType.Text);
+    const key = frame.contentDocument!.querySelector<HTMLElement>("[hint]")!;
+    key.dispatchEvent(new PointerEvent("pointerdown", { button: 0, pointerId: 1 }));
+    //The app opens the keyboard in the main window, a pointer pressed in a window is never let go in it once the window is gone
+    const main = document.body.appendChild(document.createElement("input"));
+    const close = keyboard_open(main, KeyboardType.Text);
+    frame.remove();
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 500));
+      expect(document.querySelector("onscreen-keyboard-hold")).toBeNull();
+      //A tap after it types the key
+      key.click();
+      expect(main.value).not.toBe("");
+    } finally {
+      close();
+      main.remove();
+    }
+  });
 });

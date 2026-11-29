@@ -86,7 +86,7 @@ const columns = () => ({
 
 function items(
   rows: Item[] | State<Item[]>,
-  options: { sort?: StateOrVal<ListSort>; reorder?: boolean } = {},
+  options: { sort?: StateOrVal<ItemSort>; reorder?: boolean } = {},
 ) {
   const container = list.container(
     {
@@ -118,8 +118,15 @@ const id_of = (row: AnyRow) => (row.data as { id: number }).id;
 const ids = (container: HTMLElement) => rows_of(container).map(id_of);
 const row_of = (container: HTMLElement, id: number) =>
   rows_of(container).find((row) => id_of(row) === id)!;
-const sorted = (column: string, direction: "asc" | "desc" = "asc") =>
-  state.ok_w<ListSort>([{ column, direction }]);
+/**Keys of the columns of the items */
+type ItemColumn = keyof ReturnType<typeof columns>;
+/**The sort of the items, by the keys of their columns */
+type ItemSort = ListSort<ItemColumn>;
+/**A sort state of one column, typed by the columns of the list it is given to, or those of the items */
+const sorted = <C extends string = ItemColumn>(
+  column: NoInfer<C> | "#key",
+  direction: "asc" | "desc" = "asc",
+) => state.ok_w<ListSort<C>>([{ column, direction }]);
 
 const headers = (container: HTMLElement) => [
   ...container.querySelectorAll<HTMLElement>("list-headerfield"),
@@ -290,7 +297,7 @@ describe("List sort order", () => {
         field_apply: (field, value: Shown) => (field.text = value.t),
         search_value: (value) => ({ value: value.n, text: value.t }),
       });
-    const sort = sorted("plain");
+    const sort = sorted<"plain" | "number">("plain");
     const container = list.container(
       {
         transform: (row: { id: number; value: Shown }) =>
@@ -324,6 +331,7 @@ describe("List sort order", () => {
       ],
       {
         sort: [
+          // @ts-expect-error a column the list does not have, like in a sort stored before an update of the app
           { column: "nope", direction: "asc" },
           { column: "note", direction: "desc" },
           { column: "size", direction: "desc" },
@@ -393,7 +401,7 @@ interface Node {
   sub?: Node[];
 }
 
-function tree(sort: StateOrVal<ListSort>) {
+function tree(sort: StateOrVal<ListSort<"name">>) {
   const container = list.container(
     {
       transform: (node: Node) =>
@@ -435,7 +443,7 @@ function tree(sort: StateOrVal<ListSort>) {
 
 describe("List sort of sub rows", () => {
   it("sorts the sub rows inside their parent and moves a row with its sub rows", () => {
-    const sort = sorted("name");
+    const sort = sorted<"name">("name");
     const container = tree(sort);
     expect(ids(container)).toEqual([2, 22, 21, 1, 12, 11]);
     expect(sub_rows_of(row_of(container, 2)).map(id_of)).toEqual([22, 21]);
@@ -495,7 +503,7 @@ describe("List sort by the user", () => {
   ];
 
   it("sorts by a column alone at a click on its title, A to Z, then Z to A, then not", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ItemSort>([]);
     const container = items(data(), { sort });
     click(title(container, "Name"));
     expect(sort.ok()).toEqual([{ column: "name", direction: "asc" }]);
@@ -519,7 +527,7 @@ describe("List sort by the user", () => {
   });
 
   it("adds a column with a shift click and shows the place of each sorted column, a click sorts by a column alone again", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ItemSort>([]);
     const container = items(data(), { sort });
     click(title(container, "Name"));
     click(title(container, "Size"), true);
@@ -544,7 +552,7 @@ describe("List sort by the user", () => {
   });
 
   it("does not sort at a click on the title of a column that can not be sorted", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ItemSort>([]);
     const container = items(data(), { sort });
     click(title(container, "Note"));
     expect(sort.ok()).toEqual([]);
@@ -562,7 +570,7 @@ describe("List sort by the user", () => {
     click(title(container, "Name"));
     expect(ids(container)).toEqual([3, 1, 2]);
     container.set({
-      sort: state.ok<ListSort>([{ column: "size", direction: "asc" }]),
+      sort: state.ok<ItemSort>([{ column: "size", direction: "asc" }]),
     });
     expect(ids(container)).toEqual([1, 3, 2]);
     expect(header(container, "Name").classList.contains("sortable")).toBe(
@@ -576,7 +584,7 @@ describe("List sort by the user", () => {
   });
 
   it("has lines in the menu of a title to sort by its column, then by it, and to clear the sort", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ItemSort>([]);
     const container = items(data(), { sort });
     right_click(title(container, "Name"));
     expect(texts()).toContain("Sort A to Z");
@@ -638,7 +646,10 @@ interface Folder {
 }
 
 /**A tree with the names in the key field, which has no column */
-function key_tree(rows: StateOrVal<Folder[]>, sort?: StateOrVal<ListSort>) {
+function key_tree(
+  rows: StateOrVal<Folder[]>,
+  sort?: StateOrVal<ListSort<"size">>,
+) {
   const container = list.container(
     {
       transform: (folder: Folder) =>
@@ -699,7 +710,7 @@ const key_title = (container: HTMLElement) =>
 
 describe("List sort by the key field", () => {
   it("sorts by the text of the key field with the column #key, the sub rows too, a state of a text by its value", () => {
-    const sort = sorted("#key");
+    const sort = sorted<"size">("#key");
     const container = key_tree(folders(), sort);
     expect(ids(container)).toEqual([3, 2, 22, 21, 1, 12, 11]);
     void sort.write([{ column: "#key", direction: "desc" }]);
@@ -735,7 +746,7 @@ describe("List sort by the key field", () => {
   });
 
   it("sorts by the key field at a click on its header, not at a click on open all or close all", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ListSort<"size">>([]);
     const container = key_tree(folders(), sort);
     expect(key_header(container).classList.contains("sortable")).toBe(true);
     click(key_title(container).querySelector<HTMLElement>(".list-close-all")!);
@@ -759,7 +770,9 @@ describe("List sort by the key field", () => {
   });
 
   it("has the lines to sort in the menu of the key header, none with a read only sort", () => {
-    const sort = state.ok_w<ListSort>([{ column: "size", direction: "asc" }]);
+    const sort = state.ok_w<ListSort<"size">>([
+      { column: "size", direction: "asc" },
+    ]);
     const container = key_tree(folders(), sort);
     right_click(key_title(container));
     expect(texts()).toEqual(
@@ -777,7 +790,7 @@ describe("List sort by the key field", () => {
       { column: "#key", direction: "desc" },
     ]);
     document.body.replaceChildren();
-    const fixed = key_tree(folders(), state.ok<ListSort>([]).read_only);
+    const fixed = key_tree(folders(), state.ok<ListSort<"size">>([]).read_only);
     expect(key_header(fixed).classList.contains("sortable")).toBe(false);
     right_click(key_title(fixed));
     expect(texts().some((t) => t.startsWith("Sort"))).toBe(false);
@@ -810,7 +823,10 @@ const live = (
 ): Live => ({ id, name: `row ${id}`, size: state.ok_w(size), ...more });
 
 /**A tree with values given as states, the sizes as values, the ranks through sort_value and the names in the key field */
-function live_list(rows: StateOrVal<Live[]>, sort: StateOrVal<ListSort>) {
+function live_list(
+  rows: StateOrVal<Live[]>,
+  sort: StateOrVal<ListSort<"size" | "rank">>,
+) {
   const container = list.container(
     {
       transform: (row: Live) =>
@@ -906,7 +922,7 @@ describe("List sort of values from states", () => {
 
   it("stops following the states when the sort no longer needs them", async () => {
     const rows = [live(1, 1), live(2, 2)];
-    const sort = sorted("size");
+    const sort = sorted<"size" | "rank">("size");
     const container = live_list(rows, sort);
     expect(rows[0].size.amount()).toBe(1);
     void sort.write([{ column: "#key", direction: "asc" }]);
@@ -1005,10 +1021,15 @@ describe("List sort from the menus of the rows", () => {
   ];
 
   it("has the lines to sort by the column of the cell that was right clicked", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ItemSort>([]);
     const container = items(data(), { sort });
     right_click(cell_of(container, 1, 1));
-    expect(texts()).toEqual(["Sort 1 to 9", "Sort 9 to 1"]);
+    expect(texts()).toEqual([
+      "Sort 1 to 9",
+      "Sort 9 to 1",
+      "Hide column",
+      "Columns…",
+    ]);
     choose("Sort 9 to 1");
     expect(sort.ok()).toEqual([{ column: "size", direction: "desc" }]);
     right_click(cell_of(container, 1, 0));
@@ -1018,6 +1039,8 @@ describe("List sort from the menus of the rows", () => {
       "Then sort A to Z",
       "Then sort Z to A",
       "Clear sort",
+      "Hide column",
+      "Columns…",
     ]);
     choose("Then sort A to Z");
     expect(sort.ok()).toEqual([
@@ -1027,19 +1050,20 @@ describe("List sort from the menus of the rows", () => {
   });
 
   it("has only the line clearing the sort for a column that can not be sorted, and no lines for a read only sort", () => {
-    const sort = state.ok_w<ListSort>([{ column: "size", direction: "asc" }]);
+    const sort = state.ok_w<ItemSort>([{ column: "size", direction: "asc" }]);
     const container = items(data(), { sort });
     right_click(cell_of(container, 1, 5));
-    expect(texts()).toEqual(["Clear sort"]);
+    expect(texts()).toEqual(["Clear sort", "Hide column", "Columns…"]);
     close_menu();
     document.body.replaceChildren();
-    const fixed = items(data(), { sort: state.ok<ListSort>([]).read_only });
+    const fixed = items(data(), { sort: state.ok<ItemSort>([]).read_only });
     right_click(cell_of(fixed, 1, 0));
-    expect(texts()).toEqual([]);
+    //Only the lines of the column
+    expect(texts()).toEqual(["Hide column", "Columns…"]);
   });
 
   it("sorts by the key field from the menu of a key field", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ListSort<"size">>([]);
     const container = key_tree(folders(), sort);
     right_click(key_of(container, 1));
     expect(texts()).toContain("Sort A to Z");
@@ -1048,7 +1072,7 @@ describe("List sort from the menus of the rows", () => {
   });
 
   it("puts the sort lines after the open and select lines, before the search lines and the lines of the row", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ListSort<"size">>([]);
     const container = list.container(
       {
         transform: (node: Folder) =>
@@ -1085,12 +1109,12 @@ describe("List sort from the menus of the rows", () => {
     const at = (text: string) => lines.indexOf(text);
     expect(at("Close")).toBeLessThan(at("Select"));
     expect(at("Select")).toBeLessThan(at("Sort 1 to 9"));
-    expect(at("Sort 9 to 1")).toBeLessThan(at("Search columns"));
-    expect(at("Search columns")).toBeLessThan(at("Own line"));
+    expect(at("Sort 9 to 1")).toBeLessThan(at("Column search"));
+    expect(at("Column search")).toBeLessThan(at("Own line"));
   });
 
   it("sorts a headless list from the menus of its rows", () => {
-    const sort = state.ok_w<ListSort>([]);
+    const sort = state.ok_w<ListSort<"name">>([]);
     const container = list.container(
       {
         transform: (i: Item) => ok({ values: { name: i.name } }),

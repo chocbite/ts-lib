@@ -561,8 +561,8 @@ describe("ListRow opened state", () => {
       { ...tree("a"), opened: opened.read_only },
     ]);
     const row = find(container, "a");
-    //The key field has the lines to sort by it after them
-    const sort = ["Sort A to Z", "Sort Z to A"];
+    //The key field has the lines to sort by it after them, and the line opening the panel of the columns
+    const sort = ["Sort A to Z", "Sort Z to A", "Columns…"];
     right_click(row);
     expect(texts()).toEqual(["Open all", ...sort]);
     opened.set_ok(true);

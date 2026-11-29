@@ -228,3 +228,50 @@ function drag_list(
   //#endregion
   code(sec, source, "reorder_rejected", "drag_list");
 }
+
+{
+  const sec = section(
+    "Rows that can not be moved, handles as the keyboard",
+    "A flat list without a key field or checkboxes. Pinned rows have movable false in their row options: their handle cell is empty, they do not drag, but the other rows drop before and after them and alt+arrow moves rows past them. The handles take the keyboard here: Tab into the list, the focused handle gets a ring, arrow up and down go between the rows, also the pinned ones, alt with them moves the row, the focus stays on it. A click on a handle does not show the ring",
+  );
+  //#region reorder_pinned
+  interface Task {
+    name: string;
+    pinned?: boolean;
+  }
+  const rows = state.ok_w<Task[]>([
+    { name: "Inbox", pinned: true },
+    { name: "Write report" },
+    { name: "Call Ann" },
+    { name: "Archive", pinned: true },
+    { name: "Plan trip" },
+  ]);
+  const r = row(sec);
+  box(r, "pinned rows, handles take the keyboard", {
+    width: "18rem",
+  }).appendChild(
+    list.container(
+      {
+        transform: (task: Task) =>
+          ok({ movable: !task.pinned, values: { name: task.name } }),
+        reorder: {},
+      },
+      {
+        columns: { name: list.column_string("Task", { align: "left" }) },
+        rows,
+      },
+    ),
+  );
+  const text = box(r, "state").appendChild(document.createElement("pre"));
+  rows.sub(
+    (value) =>
+      (text.textContent = value.ok
+        ? value.value
+            .map((task) => task.name + (task.pinned ? " (pinned)" : ""))
+            .join("\n")
+        : ""),
+    true,
+  );
+  //#endregion
+  code(sec, source, "reorder_pinned");
+}

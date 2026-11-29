@@ -67,6 +67,8 @@ class FormTextMultiline<
     document.createElement("textarea"),
   );
   #resizer: HTMLDivElement = this.appendChild(document.createElement("div"));
+  /**Ends the resize going on, keeping the height it has */
+  #resize_end?: () => void;
 
   constructor() {
     super();
@@ -83,6 +85,7 @@ class FormTextMultiline<
     this.#resizer.appendChild(material_drag_handle_rounded());
     this.#resizer.onpointerdown = (e) => {
       e.preventDefault();
+      this.#resize_end?.();
       const height = this.#value_box.getBoundingClientRect().height;
       const start_y = e.clientY;
       this.#resizer.setPointerCapture(e.pointerId);
@@ -90,11 +93,18 @@ class FormTextMultiline<
         const dy = ev.clientY - start_y;
         this.#value_box.style.height = `${height + dy}px`;
       };
-      this.#resizer.onpointerup = (_ev) => {
-        this.#resizer.releasePointerCapture(e.pointerId);
-        this.#resizer.onpointermove = null;
-        this.#resizer.onpointerup = null;
-      };
+      //A cancel ends it too, keeping the height it has
+      this.#resize_end =
+        this.#resizer.onpointerup =
+        this.#resizer.onpointercancel =
+          () => {
+            this.#resize_end = undefined;
+            if (this.#resizer.hasPointerCapture(e.pointerId))
+              this.#resizer.releasePointerCapture(e.pointerId);
+            this.#resizer.onpointermove = null;
+            this.#resizer.onpointerup = null;
+            this.#resizer.onpointercancel = null;
+          };
     };
     this.#value_box.onchange = () => this.#set();
     this.#value_box.oninput = () => {
@@ -151,6 +161,13 @@ class FormTextMultiline<
         }
       }
     };
+  }
+
+  /**Ends a resize, a pointer pressed in a window is never let go in it once the window is gone,
+   * like a browser window of the page that closes while the app moves the text to another one */
+  protected disconnectedCallback() {
+    super.disconnectedCallback();
+    this.#resize_end?.();
   }
 
   focus(options?: FocusOptions): void {

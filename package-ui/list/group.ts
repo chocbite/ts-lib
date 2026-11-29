@@ -19,9 +19,12 @@ export function list_rows_shown<
 }
 
 /**Which entries of the sequence are in a longest run of it that only goes up, entries below 0 never are
- * The rows of such a run of their old places keep their order, so only the others are moved
+ * The rows or cells of such a run of their old places keep their order, so only the others are moved
  * @param through an entry the run must have, the runs through it are the runs of the entries before it below it and the entries after it above it */
-function list_rising(sequence: readonly number[], through = -1): boolean[] {
+export function list_rising(
+  sequence: readonly number[],
+  through = -1,
+): boolean[] {
   const at = sequence[through] ?? -1;
   if (at >= 0)
     sequence = sequence.map((value, i) =>

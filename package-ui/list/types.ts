@@ -43,15 +43,21 @@ export type ListEnumChoices = {
 
 /**Options of a column, its fields can be any element, like the list fields or form elements*/
 export interface ListColumnOptions<V, C extends Base> {
-  /**Initial width of the column in rem, auto when undefined, ignored in a headless list as nothing can resize it*/
+  /**Initial width of the column in rem, auto when undefined, ignored in a headless list as nothing can resize it
+   * A width of the layout input replaces it, which resizing the column writes*/
   init_width?: number;
   /**If the column has a fixed width in rem, overrides init_width and disables resizing*/
   fixed_width?: number | "min" | "max";
   /**Initial order of the column, lower numbers appear first, will order by column object if undefined
-   * A column without order uses its position in the column object as order*/
+   * A column without order uses its position in the column object as order, the layout input changes the order*/
   order?: number;
-  /**Whether the column is reorderable by the user*/
+  /**Whether the user can move the column, true by default
+   * A column that can not be moved comes before those that can, in its own order, the layout input does not move it either*/
   reorderable?: boolean;
+  /**Whether the column starts hidden, until the user shows it, see the layout input of the list*/
+  hidden?: boolean;
+  /**Whether the user can hide the column, true by default, a column that can not be hidden ignores hidden and the layout input*/
+  hideable?: boolean;
   /**Data type of the values, decides the cell of the column in the column search, without it the column has none
    * The column search compares the value the search reads, see search_value*/
   type?: ListDataType;
@@ -129,7 +135,7 @@ export interface ListRoot<
   readonly sub_rows: S;
   /**Columns options mapped by column key */
   readonly columns: Map<keyof T, ListColumnOptions<T[keyof T], Base>>;
-  /**Order of visible columns by column key */
+  /**The shown columns in the order shown, by column key, the hidden columns have no fields */
   columns_visible: (keyof T)[];
   /**Function to transform a row data into row options */
   transform: ListRowTransformer<R, T, A, S>;
@@ -149,8 +155,15 @@ export interface ListRoot<
   sortable: boolean;
   /**Lines to sort by a column, or the key field for #key, like the menu of its title, none while the sort is a read only state */
   sort_lines(column: string): ContextMenuLines;
-  /**The columns the search reads while it has no text, those of its conditions, undefined while it has text, it then reads every column and the key field text */
-  search_reads?: ReadonlySet<PropertyKey>;
+  /**Whether the user can move or hide a column, the rows then have menus with the line to hide the column of a cell */
+  arrangeable: boolean;
+  /**The line to hide a column, for the menu of a cell, none when it can not be hidden or the layout is a read only state */
+  hide_lines(column: string): ContextMenuLines;
+  /**The line opening the panel of the columns, none when nothing can be changed there or the layout is a read only state */
+  columns_lines(): ContextMenuLines;
+  /**The columns the search reads, those of its conditions, and while it has text also the shown columns, whose values the text is searched in, with the key field text
+   * Undefined while the list does not search */
+  search_reads?: readonly (keyof T)[];
   /**The row with the focus and the rows it is below, they keep their place in the row box while rows move around them, so the focus stays */
   readonly focus_rows: ReadonlySet<ListRow<R, T, A, S>>;
   /**Whether a row in the row box keeps how it is sorted and searched when its values change, while a pointer is pressed on the list or the focus is in it or below it

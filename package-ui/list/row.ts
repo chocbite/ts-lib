@@ -1,5 +1,13 @@
 import { Base, define_element } from "#base";
 import ctm, { ContextMenu, type ContextMenuLines } from "#context_menu";
+import {
+  material_check_box_outline_blank_rounded,
+  material_check_box_rounded,
+  material_chevron_right_rounded,
+  material_keyboard_arrow_down_rounded,
+  material_radio_button_checked_rounded,
+  material_radio_button_unchecked_rounded,
+} from "#icons";
 import { NiceError, none, some, type Option } from "@chocbite/ts-lib/result";
 import { list_errors } from "./errors";
 import {
@@ -28,6 +36,7 @@ import {
 } from "./search";
 import { ListCheckField, type ListSelection } from "./selection";
 import { list_rows_shown, ListRowGroup } from "./group";
+import type { ListColumnsPlan } from "./layout";
 import {
   LIST_SORT_KEY_FIELD,
   list_sort_source,
@@ -77,6 +86,9 @@ export interface ListRowOptions<R, T extends {}, S extends boolean> {
   context_menu?: ContextMenu | (() => Option<ContextMenu>);
   /**Whether the row can be selected when the list has selection, true when undefined */
   selectable?: boolean;
+  /**Whether the user can move the row when the list has reorder, true when undefined
+   * A row that can not be moved has no grip in its handle and is neither dragged nor moved with the keys, rows can still be moved before and after it */
+  movable?: boolean;
   /**Answers a search of the list for the row, called when the search or the data of the row changes, see ListSearchResult
    * Without it the row matches when the text is in one of its values or its key field text, and the search never opens it
    * Rows below a row that is not open can only be found through it, as the list does not open rows to search them */
@@ -105,6 +117,10 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
   #key_field?: ListKeyField<A>;
   /**Drag handle cell, only with reorder */
   #drag?: ListDragField;
+  /**The cell used for keyboard navigation, the key field, else the checkbox, else the drag handle */
+  #keys?: HTMLElement;
+  /**Whether the row has a handle and its parent rows can be written, so rows can be moved before and after it */
+  #placeable = false;
   /**Checkbox or radio button cell, only with selection */
   #check?: ListCheckField;
   #data!: R;
@@ -176,6 +192,16 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     this.#field_box = this.appendChild(document.createElement("div"));
     if (this.#root.reorder) this.#drag = this.#root.reorder.handle(this);
     if (this.#root.selection) this.#selection_setup(this.#root.selection);
+    this.#keys = this.#key_field ?? this.#check ?? this.#drag;
+    //Without a key field or checkbox the handle takes the keyboard, so the rows can be gone through and moved with the keys
+    if (this.#drag && this.#keys === this.#drag) {
+      const handle = this.#drag;
+      handle.tabIndex = 0;
+      handle.onkeydown = (e) => {
+        handle.classList.remove("click-focus");
+        if (this.key_down(e)) e.preventDefault();
+      };
+    }
     this.#generate_fields();
     this.#show_cells(this.#cells);
 
@@ -184,15 +210,17 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
   }
 
   #generate_fields() {
-    this.#fields = this.#root.columns_visible.map((key) => {
-      const column = this.#root.columns.get(key)!;
-      const field = column.field_gen();
-      list_align_apply(field, column.align);
-      if (this.#root.observer)
-        field.attach_to_intersect_observer(this.#root.observer);
-      return field;
-    });
+    this.#fields = this.#root.columns_visible.map((key) => this.#field(key));
     this.#cells = this.#fields.map(list_cell);
+  }
+
+  #field(key: keyof T): Base {
+    const column = this.#root.columns.get(key)!;
+    const field = column.field_gen();
+    list_align_apply(field, column.align);
+    if (this.#root.observer)
+      field.attach_to_intersect_observer(this.#root.observer);
+    return field;
   }
 
   /**Shows the cells after the key field, which stays so an invalid row keeps its indent and arrow key navigation */
@@ -229,6 +257,47 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     for (const row of this.#children) row.columns_changed();
   }
 
+  /**Moves the cells to the shown columns of a new layout of the list, with new fields for the columns that are shown now and without those of the hidden ones
+   * The fields of the columns that stay shown are kept, with their values, for it and its sub rows */
+  columns_arrange(plan: ListColumnsPlan) {
+    const fields = this.#fields;
+    const cells = this.#cells;
+    const shown = this.#root.columns_visible;
+    this.#fields = plan.from.map((at, i) =>
+      at < 0 ? this.#field(shown[i]) : fields[at],
+    );
+    this.#cells = plan.from.map((at, i) =>
+      at < 0 ? list_cell(this.#fields[i]) : cells[at],
+    );
+    //An invalid row shows its error instead of the cells, they are shown with values once it is valid
+    if (this.#invalid) this.#show_invalid();
+    else {
+      for (const at of plan.gone) cells[at].remove();
+      //The cells that keep their order stay, the others go after the cell before them, see list_rising
+      let previous: Element | null =
+        this.#key_field ?? this.#check ?? this.#drag ?? null;
+      for (let i = 0; i < this.#cells.length; i++) {
+        const cell = this.#cells[i];
+        if (!plan.keep[i])
+          if (previous) previous.after(cell);
+          else this.#field_box.prepend(cell);
+        previous = cell;
+      }
+      if (plan.added) {
+        plan.from.forEach((at, i) => {
+          if (at < 0)
+            this.#root.columns
+              .get(shown[i])!
+              .field_apply(this.#fields[i], this.#values[shown[i]]);
+        });
+        this.#search_mark();
+      }
+    }
+    this.#add_row?.columns_changed();
+    this.#error?.columns_changed();
+    for (const row of this.#children) row.columns_arrange(plan);
+  }
+
   /**The error text of an invalid row after the tree lines, in the key field only without value columns, see place_after of the key field*/
   #show_invalid() {
     const invalid = this.#invalid!;
@@ -252,7 +321,7 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     direction: "next" | "previous" | "p_next" | "p_previous" | "last",
     field: Option<number>,
   ) {
-    if (!this.#key_field && !this.#check) return;
+    if (!this.#keys) return;
     //Rows the search hides are skipped, open is not enough, an open row can show an error instead of sub rows
     if (direction === "next" || direction === "p_next") {
       const first =
@@ -291,9 +360,9 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
       : list_rows_shown(rows, rows.length - 1, -1);
   }
 
-  /**Focuses the cell used for keyboard navigation, the key field or else the checkbox */
+  /**Focuses the cell used for keyboard navigation, the key field, else the checkbox, else the drag handle */
   #focus(options?: FocusOptions) {
-    (this.#key_field ?? this.#check)?.focus(options);
+    this.#keys?.focus(options);
   }
 
   /**Focuses the cell used for keyboard navigation */
@@ -308,7 +377,7 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     const active = doc.activeElement;
     if (active && active !== doc.body && this.#field_box.contains(active))
       return;
-    const cell = this.#key_field ?? this.#check;
+    const cell = this.#keys;
     if (!cell) return;
     //Without scrolling, the sticky cell would scroll the list sideways
     cell.focus({ preventScroll: true });
@@ -355,17 +424,20 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
   set data(data: R) {
     this.#data = data;
     this.#drop_rows = undefined;
-    this.classList.toggle(
-      "movable",
+    this.#placeable =
       Boolean(this.#drag) &&
-        state.is.state(this.#parent.state) &&
-        this.#parent.state.writable,
-    );
+      state.is.state(this.#parent.state) &&
+      this.#parent.state.writable;
     const result = this.#root.transform(
       data,
       this,
       //Only the container gives top level rows, rows are only parents of sub rows
       this.#parent.state as Parameters<ListRowTransformer<R, T, A, S>>[2],
+    );
+    //An invalid row can be moved, so it can be put out of the way
+    this.classList.toggle(
+      "movable",
+      this.#placeable && (!result.ok || (result.value.movable ?? true)),
     );
     if (!result.ok) {
       this.#set_invalid(result.error);
@@ -446,18 +518,33 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
 
   /**Attaches the menu of the row, the lines of the row and the list in front of its own menu
    * Its sub rows, add row and error are not in the row, a right click on one without a menu of its own reaches the list
-   * Open or close with the open all lines, select or deselect with the select all lines, the lines to sort by the column of the cell, then the search lines
+   * Open or close with the open all lines, select or deselect with the select all lines, the lines to sort by the column of the cell, the line hiding it with the one opening the panel of the columns, then the search lines
    * Openable can be a state and rows open and close, the lines are made when the menu opens */
   #menu_attach() {
     ctm.detach(this);
     const root = this.#root;
     const own = this.#own_menu;
     const menu =
-      root.has_menu || root.sortable || this.selection_key !== undefined
+      root.has_menu ||
+      root.sortable ||
+      root.arrangeable ||
+      this.selection_key !== undefined
         ? ctm.combine(
             () => [...this.#open_lines(), ...root.open_all_lines()],
             () => [...this.#selection_lines(), ...root.select_all_lines()],
-            () => this.#sort_lines(),
+            () => {
+              const column = this.#menu_column();
+              return column === undefined ? [] : root.sort_lines(column);
+            },
+            () => {
+              const column = this.#menu_column();
+              return [
+                ...(column === undefined || column === LIST_SORT_KEY_FIELD
+                  ? []
+                  : root.hide_lines(column)),
+                ...root.columns_lines(),
+              ];
+            },
             () => root.search_lines(),
             own,
           )
@@ -465,16 +552,13 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     if (menu) ctm.attach(this, menu);
   }
 
-  /**The lines to sort by the column of the cell the menu of the row opens for, or by the key field, none for the other cells */
-  #sort_lines(): ContextMenuLines {
+  /**The column of the cell the menu of the row opens for, #key for the key field, undefined for the other cells, like the checkbox */
+  #menu_column(): string | undefined {
     const target = this.#root.menu_target;
-    if (!target || !this.contains(target)) return [];
-    if (this.#key_field?.contains(target))
-      return this.#root.sort_lines(LIST_SORT_KEY_FIELD);
+    if (!target || !this.contains(target)) return undefined;
+    if (this.#key_field?.contains(target)) return LIST_SORT_KEY_FIELD;
     const index = this.#cells.findIndex((cell) => cell.contains(target));
-    return index < 0
-      ? []
-      : this.#root.sort_lines(String(this.#root.columns_visible[index]));
+    return index < 0 ? undefined : String(this.#root.columns_visible[index]);
   }
 
   /**Replaces the fields with the text and removes everything else the row options gave */
@@ -666,10 +750,9 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
         (source) => this.#search_follow(source, (value) => value),
         () => answer(query),
       );
-    const reads = this.#root.search_reads;
     const values: Partial<Record<keyof T, ListSearchValue>> = {};
-    for (const key of this.#root.columns_visible) {
-      if (reads && !reads.has(key)) continue;
+    //Set while the list searches
+    for (const key of this.#root.search_reads!) {
       const column = this.#root.columns.get(key)!;
       //Inline for plain values, as every cell of every row is read at every search
       const raw = this.#values[key];
@@ -691,7 +774,7 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     }
     const text = this.#key_text;
     const key =
-      reads || text === undefined
+      !query.text || text === undefined
         ? undefined
         : state.is.state(text)
           ? this.#search_follow(text, list_search_plain_value)
@@ -1030,13 +1113,22 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
   }
 
   /**Context menu line to open or close the sub rows of an openable row, open all and close all of the list come after it
-   * A row with a read only opened state has no open or close line, the user can not change it */
+   * A row with a read only opened state has no open or close line, the user can not change it
+   * The icon is the opener the row gets, like the opener of the key field */
   #open_lines(): ContextMenuLines {
     if (!this.openable || !this.#user_opens) return [];
     return [
       this.open
-        ? ctm.line({ text: "Close", on_click: () => (this.open = false) })
-        : ctm.line({ text: "Open", on_click: () => (this.open = true) }),
+        ? ctm.line({
+            text: "Close",
+            icon: material_chevron_right_rounded,
+            on_click: () => (this.open = false),
+          })
+        : ctm.line({
+            text: "Open",
+            icon: material_keyboard_arrow_down_rounded,
+            on_click: () => (this.open = true),
+          }),
     ];
   }
 
@@ -1046,13 +1138,24 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     const selection = this.#root.selection;
     const key = this.selection_key;
     if (!selection || key === undefined) return [];
+    //The box the row gets, a checkbox in multi mode and a radio button in single mode, like the selection column
+    const multi = selection.multi;
     return [
       selection.is_selected(key)
         ? ctm.line({
             text: "Deselect",
+            icon: multi
+              ? material_check_box_outline_blank_rounded
+              : material_radio_button_unchecked_rounded,
             on_click: () => selection.deselect(key),
           })
-        : ctm.line({ text: "Select", on_click: () => selection.select(key) }),
+        : ctm.line({
+            text: "Select",
+            icon: multi
+              ? material_check_box_rounded
+              : material_radio_button_checked_rounded,
+            on_click: () => selection.select(key),
+          }),
     ];
   }
 
@@ -1101,9 +1204,14 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     return this.#siblings;
   }
 
-  /**Whether the row has a handle and its parent rows can be written, never while the list sorts, as the sort decides the order */
+  /**Whether the row has a handle, its parent rows can be written and its row options let it move, never while the list sorts, as the sort decides the order */
   get movable(): boolean {
     return this.classList.contains("movable") && !this.#root.sort;
+  }
+
+  /**Whether rows can be moved before and after the row, it has a handle and its parent rows can be written, also when it can not be moved itself, never while the list sorts */
+  get placeable(): boolean {
+    return this.#placeable && !this.#root.sort;
   }
 
   /**Whether rows can be dropped into the row, it must be openable with sub rows in a writable state */

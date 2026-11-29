@@ -124,6 +124,8 @@ interface Person {
   note: string;
   status: Status;
 }
+/**A filter of the people list, by the keys of its columns */
+type PersonFilter = ListFilter<keyof Person>;
 const person = (
   name: string,
   age: number,
@@ -140,7 +142,7 @@ const people = () => [
 function people_list(
   rows: Person[] | State<Person[]>,
   options: {
-    filter?: StateOrVal<ListFilter>;
+    filter?: StateOrVal<PersonFilter>;
     column_search?: StateOrVal<boolean>;
   } = {},
 ) {
@@ -205,7 +207,7 @@ const open_from_menu = (container: HTMLElement) => {
 
 describe("List advanced search", () => {
   it("opens from the menu with a row for each condition of the filter", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">=", value: 30 },
         { column: "name", type: "string", op: "contains", value: "an" },
@@ -225,7 +227,7 @@ describe("List advanced search", () => {
   });
 
   it("applies the conditions it builds and closes", async () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter });
     open_from_menu(container);
     button("Add condition").click();
@@ -254,7 +256,7 @@ describe("List advanced search", () => {
   });
 
   it("offers the operators of the type of the column, yes or no for a bool and the choices of an enum", async () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter });
     open_from_menu(container);
     button("Add condition").click();
@@ -288,7 +290,7 @@ describe("List advanced search", () => {
   });
 
   it("has between and not between for numbers, with two values", async () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: "between", value: [30, 50] },
       ],
@@ -333,7 +335,7 @@ describe("List advanced search", () => {
   });
 
   it("leaves out a condition without a value", () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter });
     open_from_menu(container);
     button("Add condition").click();
@@ -342,7 +344,7 @@ describe("List advanced search", () => {
   });
 
   it("discards what it changed with cancel and escape", async () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [{ column: "age", type: "number", op: ">=", value: 30 }],
     });
     const container = people_list(people(), { filter });
@@ -359,7 +361,7 @@ describe("List advanced search", () => {
   });
 
   it("removes a row and clears all", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">=", value: 30 },
         { column: "name", type: "string", op: "contains", value: "an" },
@@ -383,8 +385,9 @@ describe("List advanced search", () => {
   });
 
   it("shows conditions it can not edit as rows that keep them, which can be removed", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
+        // @ts-expect-error a column the list does not have, like in a filter stored before an update of the app
         { column: "gone", type: "string", op: "contains", value: "a" },
         { column: "note", type: "string", op: "contains", value: "x" },
         { column: "age", type: "number", op: ">=", value: 30 },
@@ -415,7 +418,7 @@ describe("List advanced search", () => {
   });
 
   it("opens with a new condition of the column when & is typed in its cell, and gives the focus back", async () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [{ column: "age", type: "number", op: ">=", value: 30 }],
     });
     const container = people_list(people(), { filter, column_search: true });
@@ -434,7 +437,7 @@ describe("List advanced search", () => {
   });
 
   it("opens with the conditions when the summary of a cell is pressed", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">", value: 30 },
         { column: "age", type: "number", op: "<", value: 40 },
@@ -447,7 +450,7 @@ describe("List advanced search", () => {
   });
 
   it("does not open for a read only filter state", () => {
-    const filter = state.ok<ListFilter>({
+    const filter = state.ok<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">", value: 30 },
         { column: "age", type: "number", op: "<", value: 40 },
@@ -527,7 +530,7 @@ describe("List advanced search groups", () => {
   ];
 
   it("shows the groups of the filter with their mode, and applies them as they are", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       mode: "any",
       conditions: [
         { column: "age", type: "number", op: ">", value: 40 },
@@ -564,7 +567,7 @@ describe("List advanced search groups", () => {
   });
 
   it("adds a group with a condition in it, and applies the mode given to it", async () => {
-    const filter = state.ok_w<ListFilter>({ conditions: [] });
+    const filter = state.ok_w<PersonFilter>({ conditions: [] });
     const container = people_list(people(), { filter });
     open_from_menu(container);
     group_button(groups()[0], "Add group").click();
@@ -594,7 +597,7 @@ describe("List advanced search groups", () => {
   });
 
   it("removes a group with what is in it, and leaves out a group left empty", () => {
-    const filter = state.ok_w<ListFilter>({
+    const filter = state.ok_w<PersonFilter>({
       conditions: [
         { column: "age", type: "number", op: ">", value: 40 },
         {

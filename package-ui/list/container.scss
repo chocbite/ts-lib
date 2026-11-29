@@ -296,3 +296,23 @@ list-container > div {
     }
   }
 }
+
+//The title of a column the user is moving, dimmed where it is until the layout gives the move back
+list-container > div > list-headerrow > list-headerfield.moving > div {
+  opacity: 0.4;
+  cursor: grabbing;
+}
+
+//Shows where a moved column goes, a line through the titles and the rows in view at the gap between two columns
+list-container > span.list-column-drop {
+  display: block;
+  position: absolute;
+  //Above the sticky header and the sticky key column
+  z-index: 1000;
+  pointer-events: none;
+  background-color: var(--list-colors-focus-normal);
+
+  &[hidden] {
+    display: none;
+  }
+}
