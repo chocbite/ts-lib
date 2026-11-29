@@ -24,11 +24,13 @@ import {
   type LayoutNode,
   type LayoutOpenOptions,
   type LayoutOwner,
+  type LayoutPlace,
+  type LayoutTabsSide,
 } from "./layout/index";
-import { group_of, popout_group, popout_place } from "./layout/actions";
+import { group_of, popout_group, POPOUT_LAYOUT } from "./layout/actions";
 import { Change, value_or, writable, write_if } from "./layout/common";
 import { panel_container, type PanelContainer } from "./container";
-import type { Panel } from "./panel";
+import type { Panel, PanelSnap } from "./panel";
 import "./workspace.scss";
 
 //      _____       _______
@@ -55,6 +57,16 @@ export interface WorkspacePanel {
   /**Size in rem*/
   readonly width: StateROS<number>;
   readonly height: StateROS<number>;
+  /**Where the panel is snapped in the panel container of its window, see the snap of a panel, written when the user snaps it,
+   * not given the panel keeps its snap itself*/
+  readonly snap?: StateROS<PanelSnap>;
+}
+
+/**Where the split lines dividing the snapped panels of a window are, as parts of the width and height, see the split_x and split_y
+ * of a panel container*/
+export interface WorkspaceSplits {
+  x: number;
+  y: number;
 }
 
 /**A window of a workspace, the page or a browser window, a layout with panels floating above it, the workspace writes its states
@@ -70,12 +82,17 @@ export interface WorkspaceWindow {
   readonly y?: StateROS<number>;
   readonly width?: StateROS<number>;
   readonly height?: StateROS<number>;
+  /**Where the split lines dividing the snapped panels of the window are, given to the panel container of the window, see its split_x and split_y,
+   * written when the user moves them, not given the container keeps them itself*/
+  readonly split_x?: StateROS<number>;
+  readonly split_y?: StateROS<number>;
 }
 
-/**A workspace panel with writable states, showing the node*/
+/**A workspace panel with writable states, showing the node, not snapped when no snap is given*/
 export function workspace_panel(
   root: LayoutNode,
   place: WorkspacePlace,
+  snap: PanelSnap = "none",
 ): WorkspacePanel {
   return {
     root: state.ok_w(root),
@@ -83,14 +100,17 @@ export function workspace_panel(
     y: state.ok_w(place.y),
     width: state.ok_w(place.width),
     height: state.ok_w(place.height),
+    snap: state.ok_w(snap),
   };
 }
 
-/**A workspace window with writable states, showing the node with the panels above it, a browser window gets a place*/
+/**A workspace window with writable states, showing the node with the panels above it, a browser window gets a place,
+ * the split lines are in the middle when not given*/
 export function workspace_window(
   root: LayoutNode,
   panels: WorkspacePanel[] = [],
   place?: WorkspacePlace,
+  splits: WorkspaceSplits = { x: 0.5, y: 0.5 },
 ): WorkspaceWindow {
   return {
     root: state.ok_w(root),
@@ -101,6 +121,8 @@ export function workspace_window(
       width: state.ok_w(place.width),
       height: state.ok_w(place.height),
     }),
+    split_x: state.ok_w(splits.x),
+    split_y: state.ok_w(splits.y),
   };
 }
 
@@ -126,6 +148,15 @@ const WORKSPACE = {
   /**Layer of the panels in the panel container, see the layer of a panel, 0 by default,
    * so the panels of a workspace can be kept above or below other panels*/
   layer: input_key<StateOrVal<number>>(),
+  /**Side of the tabs of the groups of the main layout without a side of their own, top when not given, see the tabs_side of layout,
+   * the layouts of panels and browser windows have their tabs at the bottom*/
+  tabs_side: input_key<StateOrVal<LayoutTabsSide>>(),
+  /**Whether the groups of the main layout without a compact of their own show only the icons of their tabs, false when not given,
+   * see the tabs_compact of layout*/
+  tabs_compact: input_key<StateOrVal<boolean>>(),
+  /**Width in rem of the tab bars at the left or right of the groups of the main layout without a bar width of their own, 10 when not given,
+   * see the tabs_width of layout*/
+  tabs_width: input_key<StateOrVal<number>>(),
 };
 export type WorkspaceOptions = BaseOptions & InputOptions<typeof WORKSPACE>;
 
@@ -171,6 +202,13 @@ class Workspace extends Base implements LayoutOwner {
 
   set(options: WorkspaceOptions): this {
     super.set(options);
+    //Inputs of the main layout
+    if (options.tabs_side !== undefined)
+      this.#layout.set({ tabs_side: options.tabs_side });
+    if (options.tabs_compact !== undefined)
+      this.#layout.set({ tabs_compact: options.tabs_compact });
+    if (options.tabs_width !== undefined)
+      this.#layout.set({ tabs_width: options.tabs_width });
     if (options.layer !== undefined) {
       this.#layer = options.layer;
       for (const shown of this.#windows) {
@@ -275,7 +313,7 @@ class Workspace extends Base implements LayoutOwner {
       let panel: Panel | undefined;
       if (page) this.#layout.set({ root: data.root });
       else {
-        layout = Layout.create({ root: data.root }, this);
+        layout = Layout.create({ ...POPOUT_LAYOUT, root: data.root }, this);
         //Opened in its browser window when added to the container
         panel = this.#container().panel(layout, {
           x: data.x ?? WINDOW_PLACE.x,
@@ -301,6 +339,8 @@ class Workspace extends Base implements LayoutOwner {
       const attach = () => {
         if (!this.#windows.includes(shown)) return;
         shown.attached = true;
+        const { split_x, split_y } = shown.data;
+        panel_container(shown.layout).set({ split_x, split_y });
         this.attach_state(shown.data.panels, shown.apply);
       };
       //A window waiting for a click of the user is not open yet, its layout is still in the panel
@@ -360,6 +400,8 @@ class Workspace extends Base implements LayoutOwner {
         y: data.y,
         width: data.width,
         height: data.height,
+        split_x: state.ok_w(0.5),
+        split_y: state.ok_w(0.5),
       }),
     );
   }
@@ -377,6 +419,7 @@ class Workspace extends Base implements LayoutOwner {
       y: data.y ?? state.ok_w(WINDOW_PLACE.y),
       width: data.width ?? state.ok_w(WINDOW_PLACE.width),
       height: data.height ?? state.ok_w(WINDOW_PLACE.height),
+      snap: state.ok_w<PanelSnap>("none"),
     };
     const change = new Change();
     change.write(windows, state.a.write.splice(index, 1));
@@ -442,14 +485,18 @@ class Workspace extends Base implements LayoutOwner {
   ): void {
     const container = panel_container(shown.layout);
     const made = panels.map((data) =>
-      container.panel(Layout.create({ root: data.root }, this), {
-        x: data.x,
-        y: data.y,
-        width: data.width,
-        height: data.height,
-        layer: this.#layer,
-        window: this.#panel_window(shown.data, data),
-      }),
+      container.panel(
+        Layout.create({ ...POPOUT_LAYOUT, root: data.root }, this),
+        {
+          x: data.x,
+          y: data.y,
+          width: data.width,
+          height: data.height,
+          layer: this.#layer,
+          window: this.#panel_window(shown.data, data),
+          snap: data.snap,
+        },
+      ),
     );
     shown.panels.splice(index, 0, ...made);
   }
@@ -474,19 +521,30 @@ class Workspace extends Base implements LayoutOwner {
   //    | |  | |  \ \/  \/ / | . ` |  __| |  _  /
   //    | |__| |   \  /\  /  | |\  | |____| | \ \
   //     \____/     \/  \/   |_| \_|______|_|  \_\
-  /**Tabs are popped out into panels of the window of the layout*/
-  [OWNER_CAN_POPOUT](layout: Layout): boolean {
-    return writable(this.#find(layout)?.shown.data.panels);
+  /**Tabs are popped out into panels of the window of the layout, or into browser windows of the workspace*/
+  [OWNER_CAN_POPOUT](layout: Layout, window: boolean): boolean {
+    const found = this.#find(layout);
+    if (!found) return false;
+    if (window) return writable(this.#windows_state());
+    return writable(found.shown.data.panels);
   }
 
-  /**The new panel is in the window of the layout, near where the group was, its tabs at the bottom, its title bar is at the top*/
-  [OWNER_POPOUT](layout: Layout, content: ContentBase, rect: DOMRect): void {
-    const found = this.#find(layout);
-    if (!found) return;
-    const place = popout_place(panel_container(layout), rect);
+  /**The new panel is in the window of the layout, or is a new browser window, its tabs at the bottom, its title bar is at the top*/
+  [OWNER_POPOUT](
+    layout: Layout,
+    content: ContentBase,
+    place: LayoutPlace,
+    window: boolean,
+  ): void {
+    const group = popout_group(content);
+    if (window)
+      return write_if(
+        this.#windows_state(),
+        state.a.write.push(workspace_window(group, [], place)),
+      );
     write_if(
-      found.shown.data.panels,
-      state.a.write.push(workspace_panel(popout_group(content), place)),
+      this.#find(layout)?.shown.data.panels,
+      state.a.write.push(workspace_panel(group, place)),
     );
   }
 

@@ -2,16 +2,29 @@ import { CREATE, define_element, input_key, type InputOptions } from "#base";
 import { ok } from "@chocbite/ts-lib/result";
 import ctm from "#context_menu";
 import type { SVGFunc } from "#svg";
-import type { StateOrValRES, StateRES } from "@chocbite/ts-lib/state";
+import state, {
+  type StateOrVal,
+  type StateOrValRES,
+  type StateROS,
+  type StateRES,
+} from "@chocbite/ts-lib/state";
 import { ContentBase, type ContentOptions } from "../content";
 import {
   type LayoutNode,
   type LayoutOpenOptions,
   type LayoutOwner,
   LayoutSide,
+  type LayoutTabsSide,
   OWNER_CAN_EMPTY,
 } from "./tree";
-import { as_any_state, own, value_or, writable, write_if } from "./common";
+import {
+  as_any_state,
+  own,
+  SIDE_BAR_WIDTH,
+  value_or,
+  writable,
+  write_if,
+} from "./common";
 import { first_group, group_of, open_in } from "./actions";
 import type { NodeElement } from "./node";
 import { is_split, type LayoutSplit } from "./split";
@@ -32,6 +45,13 @@ const LAYOUT = {
    * a state that writes synchronously is written when the root changes, any other state keeps the root,
    * so the layout can not be split at its top*/
   root: input_key<StateOrValRES<LayoutNode>>(),
+  /**Side of the tabs of its tab groups that are given no side of their own, top when not given, see the side of layout_tabs*/
+  tabs_side: input_key<StateOrVal<LayoutTabsSide>>(),
+  /**Whether its tab groups that are given no compact of their own show only the icons of their tabs, false when not given*/
+  tabs_compact: input_key<StateOrVal<boolean>>(),
+  /**Width in rem of the tab bars at the left or right side of its tab groups that are given no bar width of their own, 10 when not given,
+   * see the bar_width of layout_tabs*/
+  tabs_width: input_key<StateOrVal<number>>(),
 };
 export type LayoutOptions = ContentOptions & InputOptions<typeof LAYOUT>;
 
@@ -52,6 +72,9 @@ class Layout extends ContentBase {
   #indicator = this.appendChild(document.createElement("div"));
   /**Group the user worked in last*/
   #last?: LayoutTabs;
+  readonly #tabs_side = state.ok_w<LayoutTabsSide>("top");
+  readonly #tabs_compact = state.ok_w(false);
+  readonly #tabs_width = state.ok_w(SIDE_BAR_WIDTH);
   readonly #title = as_any_state<string>("").proxy_map((t) => t);
   readonly #icon = as_any_state<SVGFunc | undefined>(undefined).proxy_map(
     (i) => i,
@@ -104,7 +127,27 @@ class Layout extends ContentBase {
     this.set_input(LAYOUT.root, own(options.root), (root) => {
       if (root.ok) this.#show_root(root.value);
     });
+    this.set_input(LAYOUT.tabs_side, options.tabs_side, (side) =>
+      this.#tabs_side.set_ok(value_or(side, "top")),
+    );
+    this.set_input(LAYOUT.tabs_compact, options.tabs_compact, (compact) =>
+      this.#tabs_compact.set_ok(value_or(compact, false)),
+    );
+    this.set_input(LAYOUT.tabs_width, options.tabs_width, (width) =>
+      this.#tabs_width.set_ok(value_or(width, SIDE_BAR_WIDTH)),
+    );
     return this;
+  }
+
+  /**The defaults of its tab groups, which the groups without values of their own follow, internal to this module*/
+  tabs_side_state(): StateROS<LayoutTabsSide> {
+    return this.#tabs_side;
+  }
+  tabs_compact_state(): StateROS<boolean> {
+    return this.#tabs_compact;
+  }
+  tabs_width_state(): StateROS<number> {
+    return this.#tabs_width;
   }
 
   /**The root state, internal to this module*/

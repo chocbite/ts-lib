@@ -8,6 +8,7 @@ export {
   type LayoutNode,
   type LayoutOpenOptions,
   type LayoutOwner,
+  type LayoutPlace,
   type LayoutTabsSide,
 } from "./tree";
 export type { LayoutNodeOptions } from "./node";

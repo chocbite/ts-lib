@@ -90,6 +90,7 @@ class LayoutSplit extends NodeElement {
     this.set_input(SPLIT.children, own(options.children), (children) =>
       this.#apply(children.ok ? children.value : []),
     );
+    this.save_inputs();
     return this;
   }
 
@@ -106,8 +107,8 @@ class LayoutSplit extends NodeElement {
     return value_or(this.children_state().get(), []);
   }
 
-  /**Saved as its direction and the states of its inputs, see to_json and the viewer of the state module*/
-  [state.v.OVERRIDE_KEY]() {
+  /**Its direction and the states of its inputs*/
+  protected saved_inputs() {
     return {
       direction: this.#direction,
       size: this.size_state(),

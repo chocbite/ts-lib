@@ -6,7 +6,11 @@ import {
   type InputOptions,
 } from "#base";
 import type { SVGFunc } from "#svg";
-import type { StateOrValRES, StateRES } from "@chocbite/ts-lib/state";
+import state, {
+  type StateOrValRES,
+  type StateRES,
+  type StateROSWS,
+} from "@chocbite/ts-lib/state";
 import { as_any_state, type Collected, own, value_or } from "./common";
 import type { Layout } from "./layout";
 
@@ -47,6 +51,9 @@ export abstract class NodeElement extends Base {
   /**Smallest size in rem applied to the element, from the min states, for the sizers*/
   shown_min_width = 0;
   shown_min_height = 0;
+  /**The saved inputs, see saved_inputs, in a state written again when an input gets another state,
+   * so a viewer of the tree, like the store of the settings, is told and follows the new state*/
+  readonly #saved: StateROSWS<Record<string, unknown>> = state.ok_w({});
 
   /**The min states are made by the subclass constructors, so they are attached after them*/
   [CREATE](options: LayoutNodeOptions): void {
@@ -68,6 +75,27 @@ export abstract class NodeElement extends Base {
       this.style.flexGrow = String(value_or(size, 1));
     });
     return this;
+  }
+
+  /**The saved inputs by name, their states and values, an input left out is not saved*/
+  protected abstract saved_inputs(): Record<string, unknown>;
+
+  /**Writes the saved inputs again when one of them is another state, called at the end of set of the subclasses*/
+  protected save_inputs(): void {
+    const inputs = this.saved_inputs();
+    const was = this.#saved.ok();
+    const keys = Object.keys(inputs);
+    if (
+      keys.length === Object.keys(was).length &&
+      keys.every((key) => inputs[key] === was[key])
+    )
+      return;
+    this.#saved.write_sync(inputs);
+  }
+
+  /**Saved as the saved inputs, see to_json and the viewer of the state module*/
+  [state.v.OVERRIDE_KEY]() {
+    return this.#saved;
   }
 
   /**The size state, internal to this module*/

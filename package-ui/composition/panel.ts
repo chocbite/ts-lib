@@ -7,8 +7,20 @@ import {
   type InputOptions,
   type BaseOptions,
 } from "#base";
-import ctm from "#context_menu";
-import { material_new_window_rounded } from "#icons";
+import ctm, { type ContextMenuLines } from "#context_menu";
+import {
+  material_east_rounded,
+  material_fullscreen_rounded,
+  material_new_window_rounded,
+  material_north_east_rounded,
+  material_north_rounded,
+  material_north_west_rounded,
+  material_south_east_rounded,
+  material_south_rounded,
+  material_south_west_rounded,
+  material_view_quilt_rounded,
+  material_west_rounded,
+} from "#icons";
 import type { SVGFunc } from "#svg";
 import { px_to_rem, rem_to_px } from "#theme";
 import type { StateOrVal, StateOrValROS } from "@chocbite/ts-lib/state";
@@ -32,6 +44,33 @@ import {
   type WindowHost,
   type WindowPlace,
 } from "./window";
+
+/**Where a panel is snapped in its container, none when it has its own place and size, full fills the container,
+ * the halves and quarters are divided by the split lines of the container, see the split_x and split_y of a panel container*/
+export type PanelSnap =
+  | "none"
+  | "full"
+  | "left"
+  | "right"
+  | "top"
+  | "bottom"
+  | "top_left"
+  | "top_right"
+  | "bottom_left"
+  | "bottom_right";
+/**Every snap, for checking saved values, internal to this module*/
+export const PANEL_SNAPS: readonly PanelSnap[] = [
+  "none",
+  "full",
+  "left",
+  "right",
+  "top",
+  "bottom",
+  "top_left",
+  "top_right",
+  "bottom_left",
+  "bottom_right",
+];
 
 /**Inputs of the panel*/
 const PANEL = {
@@ -68,6 +107,11 @@ const PANEL = {
    * An initial value is where it starts, a writable state is written when the user opens or closes the window, a read only state keeps it,
    * when the browser blocks the window, as it does without a click or key press of the user, the panel stays and writes false*/
   window: input_key<StateOrValROS<boolean>>(),
+  /**Where the panel is snapped in its container, see PanelSnap, none when not given. A snapped panel keeps its own place and size
+   * for when it is unsnapped, and ignores the minimum size of its content, which scrolls when it does not fit
+   * The user snaps a panel from the menu of its title bar, by a double click on it for full screen and by dragging it to an edge of the container,
+   * and drags it out again, only a panel with a title bar whose position and size the user can change, works like x otherwise*/
+  snap: input_key<StateOrValROS<PanelSnap>>(),
 };
 export type PanelOptions = BaseOptions & InputOptions<typeof PANEL>;
 
@@ -89,21 +133,55 @@ const KEEP_SIDE = 0.5;
  * the size calculations of panels and tab groups use them. Exported for the tests, not from the module*/
 export const TITLEBAR_HEIGHT = 1.6;
 export const TITLEBAR_HEIGHT_TOUCH = 2.6;
+/**Smallest distance in rem of a split line from the sides of the container, so no snapped panel is left without a size*/
+const SPLIT_KEEP = 4;
+/**How far in rem the title bar of a snapped panel is dragged before the panel comes loose*/
+const STICKY = 1.5;
+/**How close in rem to an edge of the container a dragged panel snaps, and how far along the edge from a corner it snaps to the corner*/
+const SNAP_EDGE = 0.3;
+const SNAP_CORNER = 5;
+/**Two presses of the title bar this close in ms and rem are a double click*/
+const DOUBLE_CLICK_TIME = 500;
+const DOUBLE_CLICK_DISTANCE = 0.5;
 
 //Internal to this module, between the panel and its container
 export const PANEL_ADDED = Symbol("panel_added");
 export const PANEL_PLACE = Symbol("panel_place");
 export const PANEL_LAYER = Symbol("panel_layer");
 export const PANEL_MOVE = Symbol("panel_move");
+export const PANEL_SNAPPED = Symbol("panel_snapped");
 export const HOST_LAYER = Symbol("host_layer");
 export const HOST_RAISE = Symbol("host_raise");
 export const HOST_REMOVE = Symbol("host_remove");
 export const HOST_ADOPT = Symbol("host_adopt");
+export const HOST_SPLITS = Symbol("host_splits");
+export const HOST_SPLIT = Symbol("host_split");
+export const HOST_CAN_SPLIT = Symbol("host_can_split");
+export const HOST_SNAPPED = Symbol("host_snapped");
+
+/**An axis of the split lines, x for the upright line, which divides the width*/
+export type SplitAxis = "x" | "y";
+
+/**A part of the container in rem*/
+interface Area {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+}
 
 /**The container of a panel, as the panel sees it*/
 export interface PanelHost {
   /**Width and height in rem, from one measurement*/
   size(): { width: number; height: number };
+  /**Where the split lines dividing the snapped panels are, as parts of the width from the left and of the height from the top*/
+  [HOST_SPLITS](): Record<SplitAxis, number>;
+  /**Moves a split line to the part of the width or height, when the user can*/
+  [HOST_SPLIT](axis: SplitAxis, at: number): void;
+  /**Whether the user can move the split line*/
+  [HOST_CAN_SPLIT](axis: SplitAxis): boolean;
+  /**Whether a panel other than the given one is snapped to the edges, a half or a quarter*/
+  [HOST_SNAPPED](panel: Panel): boolean;
   /**Moves the panel into the given layer*/
   [HOST_LAYER](panel: Panel, layer: number): void;
   /**Puts the panel above the others in its layer*/
@@ -125,8 +203,60 @@ interface ChangeableValues {
   height?: number;
   hidden: boolean;
   window: boolean;
+  snap: PanelSnap;
 }
 type Changeable = keyof ChangeableValues;
+
+/**Where a split line is shown in rem, kept away from the sides of the container*/
+function split_at(part: number, size: number): number {
+  if (size < SPLIT_KEEP * 2) return size / 2;
+  return clamp(part * size, SPLIT_KEEP, size - SPLIT_KEEP);
+}
+
+/**The part of the container a snapped panel takes, in rem*/
+function snap_area(
+  snap: Exclude<PanelSnap, "none">,
+  host: { width: number; height: number },
+  splits: Record<SplitAxis, number>,
+): Area {
+  const x = split_at(splits.x, host.width);
+  const y = split_at(splits.y, host.height);
+  const left = snap.endsWith("left");
+  const right = snap.endsWith("right");
+  const top = snap.startsWith("top");
+  const bottom = snap.startsWith("bottom");
+  return {
+    left: right ? x : 0,
+    top: bottom ? y : 0,
+    width: left ? x : right ? host.width - x : host.width,
+    height: top ? y : bottom ? host.height - y : host.height,
+  };
+}
+
+/**The sides of a snapped panel on the split lines, the ones it is sized at*/
+function inner_sides(snap: PanelSnap): string[] {
+  const sides: string[] = [];
+  if (snap.startsWith("top")) sides.push("s");
+  if (snap.startsWith("bottom")) sides.push("n");
+  if (snap.endsWith("left")) sides.push("e");
+  if (snap.endsWith("right")) sides.push("w");
+  return sides;
+}
+
+/**Whether the panel is snapped to the edges, a half or a quarter, full screen is not divided by the split lines*/
+const edge_snap = (snap: PanelSnap) => snap !== "none" && snap !== "full";
+
+/**The lines of the Snap submenu of the title bar*/
+const SNAP_LINES: [PanelSnap, string, SVGFunc][] = [
+  ["left", "Left", material_west_rounded],
+  ["right", "Right", material_east_rounded],
+  ["top", "Top", material_north_rounded],
+  ["bottom", "Bottom", material_south_rounded],
+  ["top_left", "Top left", material_north_west_rounded],
+  ["top_right", "Top right", material_north_east_rounded],
+  ["bottom_left", "Bottom left", material_south_west_rounded],
+  ["bottom_right", "Bottom right", material_south_east_rounded],
+];
 
 class Panel extends Base implements WindowHost {
   static element_name() {
@@ -161,8 +291,13 @@ class Panel extends Base implements WindowHost {
   #auto_close = false;
   #min_width = 0;
   #min_height = 0;
+  #has_titlebar = true;
   /**Values of the changeable inputs, the panel owns them until they are given*/
-  #values: ChangeableValues = { hidden: false, window: false };
+  #values: ChangeableValues = { hidden: false, window: false, snap: "none" };
+  /**Where a dragged panel snaps when let go, a sibling before the panel in its layer like the backdrop, while it is dragged to an edge*/
+  #preview?: HTMLDivElement;
+  /**The last press of the title bar that did not move the panel, for a double click*/
+  #last_click?: { time: number; x: number; y: number };
   /**Browser window showing the content, while it is open*/
   #window?: ContentWindow;
   /**Stops waiting for a click or key press to open the window, while the panel waits hidden for one*/
@@ -195,6 +330,7 @@ class Panel extends Base implements WindowHost {
       this.#titlebar,
       ctm.combine(
         () => content_context_lines(this.#content),
+        () => this.#snap_lines(),
         () => this.#window_lines(),
       ),
       () => this.#moving,
@@ -229,14 +365,14 @@ class Panel extends Base implements WindowHost {
     );
     this.set_input(PANEL_CONTENT.min_width, content.content_min_width, (w) => {
       this.#min_width = w.ok ? w.value : 0;
-      this.style.minWidth = Math.max(MIN_SIZE, this.#min_width) + "rem";
+      this.#show_min();
     });
     this.set_input(
       PANEL_CONTENT.min_height,
       content.content_min_height,
       (h) => {
         this.#min_height = h.ok ? h.value : 0;
-        this.style.minHeight = `calc(${Math.max(MIN_SIZE, this.#min_height)}rem + var(--titlebar-height))`;
+        this.#show_min();
       },
     );
   }
@@ -287,12 +423,17 @@ class Panel extends Base implements WindowHost {
     this.set_input(PANEL.modal, options.modal, (modal) =>
       this.#set_modal(modal.ok && modal.value),
     );
-    this.set_input(PANEL.titlebar, options.titlebar, (titlebar) =>
-      this.classList.toggle("no-titlebar", !(titlebar.ok && titlebar.value)),
-    );
+    this.set_input(PANEL.titlebar, options.titlebar, (titlebar) => {
+      this.#has_titlebar = titlebar.ok && titlebar.value;
+      this.classList.toggle("no-titlebar", !this.#has_titlebar);
+    });
     this.set_input(PANEL.window, options.window, (windowed) => {
       this.#values.window = windowed.value;
       this.#show_window();
+    });
+    this.set_input(PANEL.snap, options.snap, (snap) => {
+      this.#values.snap = snap.ok ? snap.value : "none";
+      this.#show_snap();
     });
     return this;
   }
@@ -314,6 +455,7 @@ class Panel extends Base implements WindowHost {
     if (this.#shown) this.#host[HOST_REMOVE](this);
     this.#shown = false;
     this.#backdrop?.remove();
+    this.#preview?.remove();
     this.remove();
     this.#content[CONTENT_CLOSED]();
     for (const resolve of this.#on_close.splice(0)) resolve();
@@ -353,18 +495,21 @@ class Panel extends Base implements WindowHost {
     this.#listening = doc;
   }
 
-  /**Called by the container when its size changes, the panel is kept inside it*/
+  /**Called by the container when its size or split lines change, the panel is kept inside it, a snapped panel takes its part*/
   [PANEL_PLACE](): void {
+    if (this.#values.snap !== "none") this.#show_sizers();
     this.#place();
   }
 
   /**Called by the container taking the panel from another container, the panel moves into its document,
-   * its position moved by dx and dy in rem*/
+   * its position moved by dx and dy in rem, unsnapped as it was snapped in the other container*/
   [PANEL_MOVE](host: PanelHost, dx: number, dy: number): void {
     this.#host[HOST_REMOVE](this);
     this.#host = host;
     host[HOST_LAYER](this, this.#layer);
     this.#raise();
+    if (this.#values.snap !== "none" && this.#can_change("snap"))
+      this.#change("snap", "none");
     const { x, y } = this.#values;
     if (x !== undefined && this.#can_change("x")) this.#change("x", x + dx);
     if (y !== undefined && this.#can_change("y")) this.#change("y", y + dy);
@@ -374,6 +519,11 @@ class Panel extends Base implements WindowHost {
   /**The layer input of the panel, the state it was given or its value, see panel_layer*/
   [PANEL_LAYER](): StateOrVal<number> {
     return this.input_state(PANEL.layer) ?? this.#layer;
+  }
+
+  /**Whether the panel is snapped to the edges, a half or a quarter, so it is divided by the split lines of the container*/
+  [PANEL_SNAPPED](): boolean {
+    return edge_snap(this.#values.snap);
   }
 
   //       _____ _    _          _   _  _____ ______
@@ -390,7 +540,9 @@ class Panel extends Base implements WindowHost {
 
   /**The state the input has, undefined for an initial value or one never given*/
   #state_of(name: Changeable) {
-    return this.input_state<StateOrValROS<number | boolean>>(PANEL[name]);
+    return this.input_state<StateOrValROS<number | boolean | PanelSnap>>(
+      PANEL[name],
+    );
   }
 
   /**Writes a change by the user, to a writable state, or to the panel for an initial value or one never given*/
@@ -407,6 +559,7 @@ class Panel extends Base implements WindowHost {
       else if (name === "width") this.#show_width();
       else if (name === "height") this.#show_height();
       else if (name === "hidden") this.#show_hidden();
+      else if (name === "snap") this.#show_snap();
       else this.#show_window();
     }
   }
@@ -428,10 +581,24 @@ class Panel extends Base implements WindowHost {
   /**Places the anchor point of the panel at x and y, the browser keeps it there when the size of the panel changes,
    * left and top place the anchor point and the translate moves the panel by its own size.
    * Without a position the panel is centered. The position is clamped for showing, so part of the panel stays
-   * inside the container, the inputs keep their values*/
+   * inside the container, the inputs keep their values. A snapped panel takes its part of the container*/
   #place(): void {
     if (!this.#shown || this.#values.hidden || this.#window || this.#waiting)
       return;
+    const snap = this.#values.snap;
+    if (snap !== "none") {
+      const area = snap_area(
+        snap,
+        this.#host.size(),
+        this.#host[HOST_SPLITS](),
+      );
+      this.style.left = area.left + "rem";
+      this.style.top = area.top + "rem";
+      this.style.width = area.width + "rem";
+      this.style.height = area.height + "rem";
+      this.style.transform = "";
+      return;
+    }
     const [ax, ay] = anchor_fraction(this.#anchor);
     const { x, y } = this.#values;
     if (x !== undefined || y !== undefined) {
@@ -490,24 +657,58 @@ class Panel extends Base implements WindowHost {
     };
   }
 
+  /**The width input, a snapped panel is sized by place*/
   #show_width(): void {
+    if (this.#values.snap !== "none") return;
     const { width } = this.#values;
     this.style.width = width === undefined ? "" : width + "rem";
   }
 
   #show_height(): void {
+    if (this.#values.snap !== "none") return;
     const { height } = this.#values;
     this.style.height = height === undefined ? "" : height + "rem";
   }
 
-  /**The sides the user can size, where sizeable allows it and the size is not a read only state*/
+  /**The minimum size of the content, ignored while snapped, the panel then takes its part of the container and the content scrolls*/
+  #show_min(): void {
+    const free = this.#values.snap === "none";
+    this.style.minWidth = free
+      ? Math.max(MIN_SIZE, this.#min_width) + "rem"
+      : "0";
+    this.style.minHeight = free
+      ? `calc(${Math.max(MIN_SIZE, this.#min_height)}rem + var(--titlebar-height))`
+      : "0";
+  }
+
+  /**The sides the user can size, where sizeable allows it and the size is not a read only state,
+   * a snapped panel at its sides on the split lines the user can move, as classes n, s, e and w of the sizer box*/
   #show_sizers(): void {
-    const x = this.#sizeable && this.#can_change("width");
-    const y = this.#sizeable && this.#can_change("height");
-    this.#sizer.classList.toggle("x", x);
-    this.#sizer.classList.toggle("y", y);
-    this.classList.toggle("size-x", x);
-    this.classList.toggle("size-y", y);
+    const snap = this.#values.snap;
+    let sides: string[] = [];
+    if (snap !== "none")
+      sides = inner_sides(snap).filter(
+        (side) =>
+          this.#sizeable &&
+          this.#host[HOST_CAN_SPLIT](side === "e" || side === "w" ? "x" : "y"),
+      );
+    else {
+      if (this.#sizeable && this.#can_change("height")) sides.push("n", "s");
+      if (this.#sizeable && this.#can_change("width")) sides.push("e", "w");
+    }
+    this.#sizer.className = sides.join(" ");
+    for (const side of ["n", "s", "e", "w"])
+      this.classList.toggle("size-" + side, sides.includes(side));
+  }
+
+  /**Shows the panel snapped, or at its own place and size*/
+  #show_snap(): void {
+    this.classList.toggle("snapped", this.#values.snap !== "none");
+    this.#show_min();
+    this.#show_width();
+    this.#show_height();
+    this.#show_sizers();
+    this.#place();
   }
 
   #show_hidden(): void {
@@ -542,31 +743,88 @@ class Panel extends Base implements WindowHost {
     if (this.#can_change("y")) this.#change("y", corner.top + h * ay);
   }
 
+  /**Moves the panel by its title bar, a snapped panel comes loose when dragged a little way, and a panel the user can snap
+   * snaps where it is let go at an edge of the container, a press without moving it is half a double click*/
   #move_start(e: PointerEvent): void {
     if (e.button !== 0) return;
     if (!this.#can_change("x") && !this.#can_change("y")) return;
+    const snapped = this.#values.snap !== "none";
+    if (snapped && !this.#can_change("snap")) return;
     const titlebar = this.#titlebar;
     titlebar.setPointerCapture(e.pointerId);
     titlebar.classList.add("moving");
     this.#moving = true;
-    const start = this.#corner();
-    titlebar.onpointermove = (ev) =>
-      this.#move_to(
-        start.left + px_to_rem(ev.clientX - e.clientX),
-        start.top + px_to_rem(ev.clientY - e.clientY),
-        start.width,
-        start.height,
-      );
+    const can_snap = this.#can_snap();
+    //The place the panel snaps from, the one it has while snapped
+    const before = { x: this.#values.x, y: this.#values.y };
+    let start = this.#corner();
+    let from = { x: e.clientX, y: e.clientY };
+    let stuck = snapped;
+    let zone: PanelSnap = "none";
+    titlebar.onpointermove = (ev) => {
+      const dx = px_to_rem(ev.clientX - from.x);
+      const dy = px_to_rem(ev.clientY - from.y);
+      if (stuck) {
+        if (Math.hypot(dx, dy) < STICKY) return;
+        stuck = false;
+        start = this.#unsnap_at(e, ev, start);
+        from = { x: ev.clientX, y: ev.clientY };
+        return;
+      }
+      this.#move_to(start.left + dx, start.top + dy, start.width, start.height);
+      if (can_snap) this.#show_preview((zone = this.#zone(ev)));
+    };
     titlebar.onpointerup = (ev) => {
       titlebar.releasePointerCapture(ev.pointerId);
       titlebar.classList.remove("moving");
       this.#moving = false;
       titlebar.onpointermove = null;
       titlebar.onpointerup = null;
+      this.#preview?.remove();
+      this.#preview = undefined;
+      if (zone !== "none") {
+        this.#keep_place(before);
+        this.#snap_to(zone);
+      }
+      const still =
+        Math.hypot(
+          px_to_rem(ev.clientX - e.clientX),
+          px_to_rem(ev.clientY - e.clientY),
+        ) < DOUBLE_CLICK_DISTANCE;
+      if (can_snap && still) this.#clicked(ev);
+      else this.#last_click = undefined;
     };
   }
 
+  /**A press of the title bar that did not move the panel, the second one close to the first toggles full screen*/
+  #clicked(ev: PointerEvent): void {
+    const last = this.#last_click;
+    if (
+      last &&
+      ev.timeStamp - last.time < DOUBLE_CLICK_TIME &&
+      Math.hypot(
+        px_to_rem(ev.clientX - last.x),
+        px_to_rem(ev.clientY - last.y),
+      ) < DOUBLE_CLICK_DISTANCE
+    ) {
+      this.#last_click = undefined;
+      this.#snap_to(this.#values.snap === "full" ? "none" : "full");
+    } else
+      this.#last_click = { time: ev.timeStamp, x: ev.clientX, y: ev.clientY };
+  }
+
+  /**Gives the panel the position it had, which it gets back when it is unsnapped, a position it was not given is its own again*/
+  #keep_place(place: { x?: number; y?: number }): void {
+    for (const name of ["x", "y"] as const) {
+      const value = place[name];
+      if (value !== undefined) this.#change(name, value);
+      else if (!this.#state_of(name)) this.#values[name] = undefined;
+    }
+  }
+
+  /**Arrow keys move the panel, a snapped panel stays where it is*/
   #move_key(e: KeyboardEvent): void {
+    if (this.#values.snap !== "none") return;
     const step = e.shiftKey ? 5 : e.ctrlKey ? 0.1 : 1;
     const [dx, dy] =
       {
@@ -588,10 +846,12 @@ class Panel extends Base implements WindowHost {
   //      \___ \  | |   / /   | | | . ` | | |_ |
   //      ____) |_| |_ / /__ _| |_| |\  | |__| |
   //     |_____/|_____/_____|_____|_| \_|\_____|
-  /**Sizes the panel from one side or corner, the opposite side stays where it is when x and y can be written*/
+  /**Sizes the panel from one side or corner, the opposite side stays where it is when x and y can be written,
+   * a snapped panel moves the split lines instead*/
   #size_start(e: PointerEvent, handle: HTMLDivElement, side: string): void {
     if (e.button !== 0) return;
     e.stopPropagation();
+    if (this.#values.snap !== "none") return this.#split_start(e, handle, side);
     const host = this.#host.size();
     handle.setPointerCapture(e.pointerId);
     const { left: left0, top: top0, width: w0, height: h0 } = this.#corner();
@@ -600,8 +860,8 @@ class Panel extends Base implements WindowHost {
     const min_h =
       Math.max(MIN_SIZE, this.#min_height) +
       px_to_rem(this.#titlebar.getBoundingClientRect().height);
-    const horizontal = this.#sizer.classList.contains("x");
-    const vertical = this.#sizer.classList.contains("y");
+    const horizontal = this.#sizer.classList.contains("e");
+    const vertical = this.#sizer.classList.contains("n");
     handle.onpointermove = (ev) => {
       const dx = px_to_rem(ev.clientX - e.clientX);
       const dy = px_to_rem(ev.clientY - e.clientY);
@@ -619,6 +879,179 @@ class Panel extends Base implements WindowHost {
         if (this.#can_change("y"))
           this.#change("y", (south ? top0 : top0 + h0 - h) + h * ay);
       }
+    };
+    handle.onpointerup = (ev) => {
+      handle.releasePointerCapture(ev.pointerId);
+      handle.onpointermove = null;
+      handle.onpointerup = null;
+      this.#titlebar.focus();
+    };
+  }
+
+  //       _____ _   _          _____  _____ _____ _   _  _____
+  //      / ____| \ | |   /\   |  __ \|  __ \_   _| \ | |/ ____|
+  //     | (___ |  \| |  /  \  | |__) | |__) || | |  \| | |  __
+  //      \___ \| . ` | / /\ \ |  ___/|  ___/ | | | . ` | | |_ |
+  //      ____) | |\  |/ ____ \| |    | |    _| |_| |\  | |__| |
+  //     |_____/|_| \_/_/    \_\_|    |_|   |_____|_| \_|\_____|
+  /**Whether the user can snap the panel, one with a title bar whose position, size and snap they can change*/
+  #can_snap(): boolean {
+    return (
+      this.#has_titlebar &&
+      this.#sizeable &&
+      (["x", "y", "width", "height", "snap"] as const).every((name) =>
+        this.#can_change(name),
+      )
+    );
+  }
+
+  /**Snaps the panel as the user chose, the split lines go back to the middle when no panel was snapped to the edges*/
+  #snap_to(snap: PanelSnap): void {
+    if (edge_snap(snap) && !this.#others_snapped()) {
+      this.#host[HOST_SPLIT]("x", 0.5);
+      this.#host[HOST_SPLIT]("y", 0.5);
+    }
+    this.#change("snap", snap);
+  }
+
+  /**Whether the panel or another panel of the container is snapped to the edges, so the split lines are kept*/
+  #others_snapped(): boolean {
+    return edge_snap(this.#values.snap) || this.#host[HOST_SNAPPED](this);
+  }
+
+  /**Full screen and the Snap submenu, with where the panel is snapped checked, choosing it again unsnaps the panel*/
+  #snap_lines(): ContextMenuLines {
+    if (!this.#can_snap()) return [];
+    const snap = this.#values.snap;
+    const toggle = (value: PanelSnap) => () =>
+      this.#snap_to(snap === value ? "none" : value);
+    return [
+      ctm.line({
+        text: "Full screen",
+        icon: material_fullscreen_rounded,
+        checked: snap === "full",
+        on_click: toggle("full"),
+      }),
+      ctm.sub({
+        text: "Snap",
+        icon: material_view_quilt_rounded,
+        menu: ctm.menu(
+          SNAP_LINES.map(([value, text, icon]) =>
+            ctm.line({
+              text,
+              icon,
+              checked: snap === value,
+              on_click: toggle(value),
+            }),
+          ),
+        ),
+      }),
+    ];
+  }
+
+  /**Where the panel snaps when let go with the pointer there, the corners near a corner of the container,
+   * the halves at the sides and the bottom, and full screen at the top*/
+  #zone(ev: PointerEvent): PanelSnap {
+    const host = this.#host.size();
+    const x = px_to_rem(ev.clientX);
+    const y = px_to_rem(ev.clientY);
+    const left = x <= SNAP_EDGE;
+    const right = x >= host.width - SNAP_EDGE;
+    const top = y <= SNAP_EDGE;
+    const bottom = y >= host.height - SNAP_EDGE;
+    const corner_x = Math.min(SNAP_CORNER, host.width / 4);
+    const corner_y = Math.min(SNAP_CORNER, host.height / 4);
+    const near_left = left || (x < corner_x && (top || bottom));
+    const near_right = right || (x > host.width - corner_x && (top || bottom));
+    const near_top = top || (y < corner_y && (left || right));
+    const near_bottom =
+      bottom || (y > host.height - corner_y && (left || right));
+    if (near_top && near_left) return "top_left";
+    if (near_top && near_right) return "top_right";
+    if (near_bottom && near_left) return "bottom_left";
+    if (near_bottom && near_right) return "bottom_right";
+    if (left) return "left";
+    if (right) return "right";
+    if (top) return "full";
+    if (bottom) return "bottom";
+    return "none";
+  }
+
+  /**Shows where the dragged panel snaps when let go, right under it, hidden for none*/
+  #show_preview(snap: PanelSnap): void {
+    if (snap === "none") {
+      if (this.#preview) this.#preview.hidden = true;
+      return;
+    }
+    const preview = (this.#preview ??= document.createElement("div"));
+    preview.className = "snap-preview";
+    preview.hidden = false;
+    if (preview.nextSibling !== this) this.before(preview);
+    preview.style.zIndex = this.style.zIndex;
+    const splits = this.#others_snapped()
+      ? this.#host[HOST_SPLITS]()
+      : {
+          x: this.#host[HOST_CAN_SPLIT]("x")
+            ? 0.5
+            : this.#host[HOST_SPLITS]().x,
+          y: this.#host[HOST_CAN_SPLIT]("y")
+            ? 0.5
+            : this.#host[HOST_SPLITS]().y,
+        };
+    const area = snap_area(snap, this.#host.size(), splits);
+    preview.style.left = area.left + "rem";
+    preview.style.top = area.top + "rem";
+    preview.style.width = area.width + "rem";
+    preview.style.height = area.height + "rem";
+  }
+
+  /**Unsnaps the panel dragged by its title bar, at its own size, with the pointer at the same part of the title bar as where it was pressed,
+   * gives where the panel is then*/
+  #unsnap_at(down: PointerEvent, now: PointerEvent, snapped: Area): Area {
+    const along = (px_to_rem(down.clientX) - snapped.left) / snapped.width;
+    const below = px_to_rem(down.clientY) - snapped.top;
+    this.#change("snap", "none");
+    const free = this.#corner();
+    this.#move_to(
+      px_to_rem(now.clientX) - along * free.width,
+      px_to_rem(now.clientY) - below,
+      free.width,
+      free.height,
+    );
+    return this.#corner();
+  }
+
+  /**Moves the split lines at the sides of the snapped panel the sizer is at, which sizes every panel snapped to them*/
+  #split_start(e: PointerEvent, handle: HTMLDivElement, side: string): void {
+    const host = this.#host.size();
+    const splits = this.#host[HOST_SPLITS]();
+    const sides = this.#sizer.classList;
+    const x =
+      (side.includes("e") && sides.contains("e")) ||
+      (side.includes("w") && sides.contains("w"));
+    const y =
+      (side.includes("n") && sides.contains("n")) ||
+      (side.includes("s") && sides.contains("s"));
+    const x0 = split_at(splits.x, host.width);
+    const y0 = split_at(splits.y, host.height);
+    handle.setPointerCapture(e.pointerId);
+    handle.onpointermove = (ev) => {
+      if (x)
+        this.#host[HOST_SPLIT](
+          "x",
+          split_at(
+            (x0 + px_to_rem(ev.clientX - e.clientX)) / host.width,
+            host.width,
+          ) / host.width,
+        );
+      if (y)
+        this.#host[HOST_SPLIT](
+          "y",
+          split_at(
+            (y0 + px_to_rem(ev.clientY - e.clientY)) / host.height,
+            host.height,
+          ) / host.height,
+        );
     };
     handle.onpointerup = (ev) => {
       handle.releasePointerCapture(ev.pointerId);
@@ -651,6 +1084,9 @@ class Panel extends Base implements WindowHost {
    * The panel fires window_opened when the window opened*/
   #show_window(): void {
     if (this.#values.window && !this.#window && !this.#waiting && this.#shown) {
+      //The window gets the place and size of the panel, where it comes back when the window closes
+      if (this.#values.snap !== "none" && this.#can_change("snap"))
+        this.#change("snap", "none");
       this.#titlebar_height = px_to_rem(
         this.#titlebar.getBoundingClientRect().height,
       );
@@ -697,16 +1133,24 @@ class Panel extends Base implements WindowHost {
     open.close();
   }
 
-  /**Where the window goes on the screen, its frame where the panel is and its page the size of the content box*/
+  /**Where the window goes on the screen, its frame where the panel is given to be and its page the size of the content box*/
   #window_place(): WindowPlace {
     const rect = this.getBoundingClientRect();
     const box = this.#content_box.getBoundingClientRect();
     const view = this.ownerDocument.defaultView;
     const page = view ? page_on_screen(view) : undefined;
     const shown = box.width > 0 && box.height > 0;
+    //Where the panel is given to be, which can be beside the page like a window, the panel is shown inside the page, a snapped one where it is shown
+    const [ax, ay] = anchor_fraction(this.#anchor);
+    const { x, y, snap } = this.#values;
+    const free = snap === "none";
+    const left =
+      x === undefined || !free ? rect.left : rem_to_px(x) - rect.width * ax;
+    const top =
+      y === undefined || !free ? rect.top : rem_to_px(y) - rect.height * ay;
     return {
-      left: page && shown ? page.left + rect.left : undefined,
-      top: page && shown ? page.top + rect.top : undefined,
+      left: page && shown ? page.left + left : undefined,
+      top: page && shown ? page.top + top : undefined,
       width: shown ? box.width : rem_to_px(WINDOW_SIZE.width),
       height: shown ? box.height : rem_to_px(WINDOW_SIZE.height),
     };

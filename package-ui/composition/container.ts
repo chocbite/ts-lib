@@ -1,4 +1,10 @@
-import { Base, define_element, input_key } from "#base";
+import {
+  Base,
+  define_element,
+  input_key,
+  type BaseOptions,
+  type InputOptions,
+} from "#base";
 import { DOCUMENT_HANDLER } from "#document";
 import { state_ui } from "#state_ui";
 import { px_to_rem, SCALE } from "#theme";
@@ -7,20 +13,40 @@ import type { ContentBase } from "./content";
 import "./container.scss";
 import {
   HOST_ADOPT,
+  HOST_CAN_SPLIT,
   HOST_LAYER,
   HOST_RAISE,
   HOST_REMOVE,
+  HOST_SNAPPED,
+  HOST_SPLIT,
+  HOST_SPLITS,
   Panel,
   PANEL_ADDED,
   PANEL_LAYER,
   PANEL_MOVE,
   PANEL_PLACE,
+  PANEL_SNAPPED,
   type PanelHost,
   type PanelOptions,
+  type SplitAxis,
 } from "./panel";
 
 /**Internal input, the scale changes the size of the container in rem*/
 const SCALE_KEY = input_key<StateOrValROS<number>>();
+
+/**Inputs of the panel container*/
+const CONTAINER = {
+  /**Where the upright line dividing the panels snapped left and right is, as a part of the width from the left, 0.5 when not given,
+   * kept a little away from the sides. An initial value is where it starts, the user moves it by sizing a snapped panel,
+   * a writable state is written when the user moves it, a read only state can not be moved.
+   * It goes back to the middle when the user snaps a panel while no panel is snapped to the edges, see the snap of a panel*/
+  split_x: input_key<StateOrValROS<number>>(),
+  /**Where the level line dividing the panels snapped top and bottom is, as a part of the height from the top, works like split_x*/
+  split_y: input_key<StateOrValROS<number>>(),
+};
+export type PanelContainerOptions = BaseOptions &
+  InputOptions<typeof CONTAINER>;
+const SPLIT_KEYS = { x: CONTAINER.split_x, y: CONTAINER.split_y };
 
 /**Layer over the whole page that panels float in, one per document*/
 class PanelContainer extends Base implements PanelHost {
@@ -35,6 +61,8 @@ class PanelContainer extends Base implements PanelHost {
   #panels = new Set<Panel>();
   #raised = 0;
   #active?: Panel;
+  /**Values of the split inputs, the container owns them until they are given*/
+  #splits: Record<SplitAxis, number> = { x: 0.5, y: 0.5 };
 
   readonly #size = state_ui.size(this);
 
@@ -44,6 +72,16 @@ class PanelContainer extends Base implements PanelHost {
     this.attach_state(this.#size.width, () => this.#layout());
     this.attach_state(this.#size.height, () => this.#layout());
     this.set_input(SCALE_KEY, SCALE, () => this.#layout());
+  }
+
+  set(options: PanelContainerOptions): this {
+    super.set(options);
+    for (const axis of ["x", "y"] as const)
+      this.set_input(SPLIT_KEYS[axis], options[`split_${axis}`], (at) => {
+        this.#splits[axis] = at.ok ? at.value : 0.5;
+        this.#layout();
+      });
+    return this;
   }
 
   /**Width in rem*/
@@ -104,6 +142,31 @@ class PanelContainer extends Base implements PanelHost {
   [HOST_REMOVE](panel: Panel): void {
     this.#panels.delete(panel);
     if (this.#active === panel) this.#active = undefined;
+  }
+
+  [HOST_SPLITS](): Record<SplitAxis, number> {
+    return { ...this.#splits };
+  }
+
+  [HOST_CAN_SPLIT](axis: SplitAxis): boolean {
+    const given = this.input_state(SPLIT_KEYS[axis]);
+    return given === undefined || given.writable;
+  }
+
+  [HOST_SPLIT](axis: SplitAxis, at: number): void {
+    const given = this.input_state(SPLIT_KEYS[axis]);
+    if (given) {
+      if (given.writable) void given.write?.(at);
+    } else if (this.#splits[axis] !== at) {
+      this.#splits[axis] = at;
+      this.#layout();
+    }
+  }
+
+  [HOST_SNAPPED](panel: Panel): boolean {
+    for (const other of this.#panels)
+      if (other !== panel && other[PANEL_SNAPPED]()) return true;
+    return false;
   }
 
   [HOST_ADOPT](from: Document, dx: number, dy: number): void {

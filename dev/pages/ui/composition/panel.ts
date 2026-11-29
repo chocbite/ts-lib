@@ -3,6 +3,7 @@ import {
   comp,
   type Panel,
   type PanelOptions,
+  type PanelSnap,
 } from "@chocbite/ts-lib-ui/composition";
 import { material_settings_rounded } from "@chocbite/ts-lib-ui/icons";
 import { px_to_rem } from "@chocbite/ts-lib-ui/theme";
@@ -139,6 +140,73 @@ const close_all = () => {
     "Not sizeable": () =>
       show("Not sizeable", "No sizers", { width: 16, sizeable: false }),
     Bound: () => show("Bound", "Writes width and height", { width, height }),
+    "Close all": close_all,
+  });
+}
+
+//       _____ _   _          _____  _____ _____ _   _  _____
+//      / ____| \ | |   /\   |  __ \|  __ \_   _| \ | |/ ____|
+//     | (___ |  \| |  /  \  | |__) | |__) || | |  \| | |  __
+//      \___ \| . ` | / /\ \ |  ___/|  ___/ | | | . ` | | |_ |
+//      ____) | |\  |/ ____ \| |    | |    _| |_| |\  | |__| |
+//     |_____/|_| \_/_/    \_\_|    |_|   |_____|_| \_|\_____|
+{
+  const sec = section(
+    "Snapping",
+    "Double click a title bar for full screen, again to go back. Right click it for Full screen and the Snap submenu with the halves and quarters, the current one is checked and chosen again unsnaps. " +
+      "Drag a panel against an edge of the page: the sides give the left and right halves, the corners (or near them along an edge) the quarters, the top full screen, the bottom the bottom half, an outline shows where it goes before you let go, and unsnapping puts it back where it was before the drag. " +
+      "Drag a snapped panel by its title bar, it comes loose after a short way at its own size, under the pointer at the same spot of the title bar. " +
+      "Snap panels side by side or in the corners and drag the edge between them, every panel on that line follows. Unsnap them all and snap one again, the lines are back in the middle. " +
+      "Big content needs 60 by 30rem, snapped it takes its part and scrolls. Locked width and not sizeable can not snap, locked snap is snapped right by a read only state and can not be dragged out. Switch to touch in the shell to see the sizers of snapped panels on the inner edges only",
+  );
+  const snap = state.ok_w<PanelSnap>("none");
+  const split_x = state.ok_w(0.5);
+  const split_y = state.ok_w(0.5);
+  comp.panel_container().set({ split_x, split_y });
+  const info = sec.appendChild(document.createElement("div"));
+  const show_info = () =>
+    (info.textContent = `Bound panel ${snap.ok()}, split lines at ${(split_x.ok() * 100).toFixed(0)}% and ${(split_y.ok() * 100).toFixed(0)}%`);
+  for (const s of [split_x, split_y]) s.sub(show_info);
+  snap.sub(show_info, true);
+  controls(sec, {
+    "Four panels": () => {
+      for (const i of [1, 2, 3, 4])
+        show(`Panel ${i}`, "Snap me", {
+          x: 2 + i * 3,
+          y: 8 + i * 3,
+          width: 18,
+          height: 10,
+        });
+    },
+    Bound: () =>
+      show("Bound", "Writes its snap", { snap, x: 10, y: 10, width: 18 }),
+    "Bound left": () => snap.set_ok("left"),
+    "Bound full": () => snap.set_ok("full"),
+    "Bound none": () => snap.set_ok("none"),
+    "Lines to a third": () => {
+      split_x.set_ok(1 / 3);
+      split_y.set_ok(1 / 3);
+    },
+    "Big content": () => {
+      const c = comp.content({
+        title: "Big content",
+        closable: true,
+        min_width: 60,
+        min_height: 30,
+      });
+      c.style.padding = "1rem";
+      c.textContent = "Needs 60 by 30rem, snap it and it scrolls";
+      open.push(comp.panel(c, { x: 4, y: 4 }));
+    },
+    "Locked width": () =>
+      show("Locked width", "Can not snap", { width: state.ok(18) }),
+    "Not sizeable": () =>
+      show("Not sizeable", "Can not snap", { width: 18, sizeable: false }),
+    "Locked snap": () =>
+      show("Locked snap", "Snapped right by a read only state", {
+        snap: state.ok("right"),
+        width: 18,
+      }),
     "Close all": close_all,
   });
 }

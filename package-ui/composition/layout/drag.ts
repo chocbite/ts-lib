@@ -1,8 +1,15 @@
-import { window_frame } from "#document";
+import { DOCUMENT_HANDLER, window_frame, window_timeout } from "#document";
+import { page_on_screen } from "../window";
 import { rem_to_px } from "#theme";
 import { LayoutSide } from "./tree";
 import { EDGE_PART, ROOT_EDGE, writable } from "./common";
-import { can_leave, can_split, type DropTarget, move_content } from "./actions";
+import {
+  can_leave,
+  can_split,
+  type DropTarget,
+  move_content,
+  popout,
+} from "./actions";
 import { is_split } from "./split";
 import type { LayoutTabs } from "./tabs";
 import { type LayoutTab, TABS } from "./tab";
@@ -153,11 +160,14 @@ const TAB_DATA = "application/x-chocbite-layout-tab";
 /**The tab dragged with the drag and drop of the browser, and where it would go*/
 let dragged: LayoutTab | undefined;
 let drop_target: DropTarget | undefined;
+/**Whether the pointer is outside the windows of the page*/
+let outside = false;
 
 /**Starts a drag of the tab, from its dragstart*/
 export function drag_start(tab: LayoutTab, e: DragEvent): void {
   dragged = tab;
   drop_target = undefined;
+  outside = false;
   e.dataTransfer?.setData(TAB_DATA, "");
   if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
   //After the browser took the picture of the tab it shows while dragging
@@ -166,13 +176,53 @@ export function drag_start(tab: LayoutTab, e: DragEvent): void {
   });
 }
 
-/**Ends the drag, from the dragend of the tab, and from the drop, the browser leaves out the dragend of a tab the drop moved*/
-export function drag_end(): void {
+/**Ends the drag, from the dragend of the tab, and from the drop, the browser leaves out the dragend of a tab the drop moved
+ * A drag that ends with the pointer outside the windows of the page, in a drop taken there, makes the tab a browser window of its own,
+ * Escape ends a drag as a drop taken by nothing*/
+export function drag_end(e?: DragEvent): void {
+  const tab = dragged;
+  const away =
+    outside && !!e?.dataTransfer && e.dataTransfer.dropEffect !== "none";
   dragged?.classList.remove("dragging");
   dragged = undefined;
   drop_target = undefined;
+  outside = false;
   show_indicator(undefined);
+  if (tab && e && away) drop_as_window(tab, e);
 }
+
+/**Makes the tab a browser window of its own, at the point of the screen it was dropped, where the browser tells it*/
+function drop_as_window(tab: LayoutTab, e: DragEvent): void {
+  const group = tab.group_element();
+  const layout = group?.layout();
+  if (!group || !layout || !can_leave(layout, group)) return;
+  const view = layout.ownerDocument.defaultView;
+  const page =
+    view && (e.screenX !== 0 || e.screenY !== 0)
+      ? page_on_screen(view)
+      : undefined;
+  popout(layout, group, tab.content, {
+    window: true,
+    at: page && { x: e.screenX - page.left, y: e.screenY - page.top },
+  });
+}
+
+//Every page of the app tells whether the pointer of a dragged tab is in one of the windows
+const follow = (doc: Document) => {
+  doc.addEventListener("dragover", () => {
+    if (dragged) outside = false;
+  });
+  //A dragleave to no element is the pointer leaving the window, the browser also gives one right before the drag ends,
+  //so it is looked at after the event, when such a drag has ended, with the timers of the window that was left
+  doc.addEventListener("dragleave", (e) => {
+    if (!dragged || e.relatedTarget !== null) return;
+    window_timeout(doc.documentElement, () => {
+      if (dragged) outside = true;
+    });
+  });
+};
+DOCUMENT_HANDLER.for_documents(follow);
+DOCUMENT_HANDLER.events.on("added", (e) => follow(e.data));
 
 /**Takes tabs dragged with the mouse, from any layout of the page in any of its windows*/
 export function accept_drops(layout: Layout): void {

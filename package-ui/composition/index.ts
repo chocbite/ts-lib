@@ -6,7 +6,7 @@ export {
   type ApplicationClass,
   type ApplicationProps,
 } from "./application";
-export type { PanelContainer } from "./container";
+export type { PanelContainer, PanelContainerOptions } from "./container";
 export {
   LayoutSide,
   type Layout,
@@ -22,13 +22,14 @@ export {
   type LayoutTabsOptions,
   type LayoutTabsSide,
 } from "./layout/index";
-export type { Panel, PanelOptions } from "./panel";
+export type { Panel, PanelOptions, PanelSnap } from "./panel";
 export { CompAnchor, type CompPosition } from "./shared";
 export type {
   Workspace,
   WorkspaceOptions,
   WorkspacePanel,
   WorkspacePlace,
+  WorkspaceSplits,
   WorkspaceWindow,
 } from "./workspace";
 import {

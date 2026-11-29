@@ -11,8 +11,10 @@ import state, {
 /**Smallest size of a tab group in rem, without its tab bar*/
 export const MIN_WIDTH = 8;
 export const MIN_HEIGHT = 4;
-/**Width in rem of a tab bar at the left or right side, the styles use the same*/
+/**Width in rem of a tab bar at the left or right side, for a group without one of its own in a layout without tabs_width*/
 export const SIDE_BAR_WIDTH = 10;
+/**Smallest width in rem a tab bar at the left or right side is sized to, dragged past half of it the bar becomes compact*/
+export const BAR_MIN_WIDTH = 6;
 /**Width of a sizer in rem, in touch mode, used for the minimum size of splits*/
 export const SIZER_TOUCH = 1;
 /**Distance in rem from a pressed sizer where other sizers are moved with it, at crossings and where sizers line up*/

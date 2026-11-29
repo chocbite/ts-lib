@@ -1,4 +1,4 @@
-import { px_to_rem } from "#theme";
+import { px_to_rem, rem_to_px } from "#theme";
 import state from "@chocbite/ts-lib/state";
 import {
   panel_container,
@@ -11,6 +11,7 @@ import { clamp } from "../shared";
 import {
   type LayoutDirection,
   type LayoutNode,
+  type LayoutPlace,
   LayoutSide,
   OWNER_CAN_EMPTY,
   OWNER_CAN_POPOUT,
@@ -43,6 +44,50 @@ export function group_of(
     if (found) return found;
   }
   return undefined;
+}
+
+/**The tab groups under the node*/
+function groups_of(node: LayoutNode): LayoutTabs[] {
+  return is_split(node) ? node.nodes().flatMap(groups_of) : [node];
+}
+
+/**Room in rem between groups beside each other, where the sizer between them is*/
+const BESIDE_GAP = 1;
+
+/**The tab group of the layout beside the group at the side, as it is shown, of the groups touching that edge the one sharing the most of it*/
+export function group_beside(
+  layout: Layout,
+  group: LayoutTabs,
+  side: LayoutSide,
+): LayoutTabs | undefined {
+  const root = layout.root_node();
+  if (!root) return undefined;
+  const at = group.getBoundingClientRect();
+  const room = rem_to_px(BESIDE_GAP);
+  const across = side === LayoutSide.LEFT || side === LayoutSide.RIGHT;
+  let found: LayoutTabs | undefined;
+  let most = 0;
+  for (const other of groups_of(root)) {
+    if (other === group) continue;
+    const r = other.getBoundingClientRect();
+    const gap =
+      side === LayoutSide.LEFT
+        ? at.left - r.right
+        : side === LayoutSide.RIGHT
+          ? r.left - at.right
+          : side === LayoutSide.TOP
+            ? at.top - r.bottom
+            : r.top - at.bottom;
+    if (gap < -1 || gap > room) continue;
+    const shared = across
+      ? Math.min(at.bottom, r.bottom) - Math.max(at.top, r.top)
+      : Math.min(at.right, r.right) - Math.max(at.left, r.left);
+    if (shared > most) {
+      found = other;
+      most = shared;
+    }
+  }
+  return found;
 }
 
 /**The first tab group, searched from the node*/
@@ -127,12 +172,16 @@ const POPOUT_PART = 0.6;
 /**Size in rem a popped out panel gets at most and at least*/
 const POPOUT_MAX = { width: 40, height: 28 };
 const POPOUT_MIN = { width: 16, height: 10 };
+/**Where in rem the top left corner of a window is from the point the tab was dropped, so the pointer is over its title*/
+const DROP_HOLD = { x: 2, y: 0.8 };
 
-/**Where the panel of a popped out tab goes in the container, in rem, near the group it came from, rect is that group on the page*/
+/**Where the panel of a popped out tab goes in the container, in rem, with a part of the size of the group it came from, rect is that group on the page,
+ * near the group, or at the point of the page it was dropped, then not kept inside the page, a browser window can be beside it*/
 export function popout_place(
   container: PanelContainer,
   rect: DOMRect,
-): { x: number; y: number; width: number; height: number } {
+  at?: { x: number; y: number },
+): LayoutPlace {
   const origin = container.getBoundingClientRect();
   const area = container.size();
   const width = clamp(
@@ -145,6 +194,13 @@ export function popout_place(
     POPOUT_MIN.height,
     POPOUT_MAX.height,
   );
+  if (at)
+    return {
+      x: px_to_rem(at.x - origin.left) - DROP_HOLD.x,
+      y: px_to_rem(at.y - origin.top) - DROP_HOLD.y,
+      width,
+      height,
+    };
   return {
     x: clamp(
       px_to_rem(rect.left - origin.left) + POPOUT_OFFSET,
@@ -161,39 +217,54 @@ export function popout_place(
   };
 }
 
-/**The tab group of a popped out tab, its tabs at the bottom, as the title bar of its panel is at the top*/
+/**The tab group of a popped out tab, it follows the defaults of the layout of its panel or window, see POPOUT_LAYOUT*/
 export const popout_group = (content: ContentBase): LayoutTabs =>
-  layout_tabs({ content: [content], active: content, side: "bottom" });
+  layout_tabs({ content: [content], active: content });
+
+/**Defaults of the layout of a panel or window a tab is popped out into, tabs at the bottom, as the title bar of a panel is at the top*/
+export const POPOUT_LAYOUT = { tabs_side: "bottom" } as const;
 
 /**Layouts without an owner that tabs were popped out into, with the panel showing them*/
 const POPPED = new WeakMap<Layout, Panel>();
 
-/**Whether tabs can be popped out of the layout, its owner decides, a layout without an owner can always*/
-export function can_popout(layout: Layout): boolean {
-  return layout.owner?.[OWNER_CAN_POPOUT](layout) ?? true;
+/**Whether tabs can be popped out of the layout, into a panel or a browser window of their own, its owner decides,
+ * a layout without an owner can always*/
+export function can_popout(layout: Layout, window = false): boolean {
+  return layout.owner?.[OWNER_CAN_POPOUT](layout, window) ?? true;
 }
 
 /**Takes the content out of its layout into a tab group of its own, given to the owner of the layout,
  * without an owner shown in a new panel with the layer of the panel the layout is in, following it, in a layout without an owner, so tabs move between it and the layout,
- * the panel closes when its last tab leaves*/
+ * the panel closes when its last tab leaves
+ * @param options window to put it in a browser window of its own, at to place it at that point of the page in px, like where it was dropped,
+ * near its group when not given*/
 export function popout(
   layout: Layout,
   group: LayoutTabs,
   content: ContentBase,
+  options: { window?: boolean; at?: { x: number; y: number } } = {},
 ) {
-  if (!can_popout(layout)) return;
+  const window = options.window ?? false;
+  if (!can_popout(layout, window)) return;
   const owner = layout.owner;
-  const rect = group.getBoundingClientRect();
+  const place = popout_place(
+    panel_container(layout),
+    group.getBoundingClientRect(),
+    options.at,
+  );
   if (!take_out(layout, group, content)) return;
-  if (owner) owner[OWNER_POPOUT](layout, content, rect);
+  if (owner) owner[OWNER_POPOUT](layout, content, place, window);
   else {
-    const container = panel_container(layout);
-    const popped = Layout.create({ root: popout_group(content) });
+    const popped = Layout.create({
+      ...POPOUT_LAYOUT,
+      root: popout_group(content),
+    });
     POPPED.set(
       popped,
-      container.panel(popped, {
-        ...popout_place(container, rect),
+      panel_container(layout).panel(popped, {
+        ...place,
         layer: panel_layer(layout),
+        window,
       }),
     );
   }

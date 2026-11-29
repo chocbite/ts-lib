@@ -23,6 +23,7 @@ import {
   type WorkspacePlace,
   type WorkspaceWindow,
 } from "./workspace";
+import { PANEL_SNAPS, type PanelSnap } from "./panel";
 import { WINDOW_REOPEN, WindowReopen } from "./settings";
 
 /**Key of the main content of an application*/
@@ -184,6 +185,7 @@ interface SavedTabs {
   size: number;
   side?: LayoutTabsSide;
   compact?: boolean;
+  bar_width?: number;
 }
 interface SavedSplit {
   direction: LayoutDirection;
@@ -191,11 +193,13 @@ interface SavedSplit {
   children: SavedNode[];
 }
 type SavedNode = SavedTabs | SavedSplit;
-type SavedPanel = { root: SavedNode } & WorkspacePlace;
+type SavedPanel = { root: SavedNode; snap?: PanelSnap } & WorkspacePlace;
 /**A window as saved, the first is the page, the others are browser windows with a place*/
 type SavedWindow = {
   root: SavedNode;
   panels: SavedPanel[];
+  split_x?: number;
+  split_y?: number;
 } & Partial<WorkspacePlace>;
 /**What the manager saves, the open applications and the windows of the workspace, see to_json*/
 export interface AppManagerSaved {
@@ -238,7 +242,12 @@ class AppManager {
     const restored = saved.some ? this.#restore(saved.value) : undefined;
     this.#apps = state.ok_w(restored?.apps ?? []);
     this.#windows = state.ok_w<WorkspaceWindow[]>([
-      workspace_window(restored?.main ?? layout_tabs(), restored?.panels),
+      workspace_window(
+        restored?.main ?? layout_tabs(),
+        restored?.panels,
+        undefined,
+        restored?.splits,
+      ),
       ...(restored?.windows ?? []),
     ]);
     this.#saved = state.ok({ apps: this.#apps, windows: this.#windows });
@@ -308,7 +317,7 @@ class AppManager {
   /**Makes the applications and the trees again, contents an application does not make again are left out,
    * and so are applications whose main content is not shown, groups and splits left empty go,
    * browser windows are made as windows again, or as panels of the page followed by their panels, moved to where they were
-   * over its content, as the user set WINDOW_REOPEN*/
+   * over its content and unsnapped, as the user set WINDOW_REOPEN*/
   #restore(saved: AppManagerSaved) {
     const shown = new Set<string>();
     const walk = (node: SavedNode) => {
@@ -355,15 +364,21 @@ class AppManager {
         size: node.size,
         side: node.side,
         compact: node.compact,
+        bar_width: node.bar_width,
       });
     };
-    const panels_of = (saved: SavedPanel[], dx = 0, dy = 0) =>
+    const panels_of = (saved: SavedPanel[], moved?: WorkspacePlace) =>
       saved.flatMap((p) => {
         const root = build(p.root);
-        return root
-          ? [workspace_panel(root, { ...p, x: p.x + dx, y: p.y + dy })]
-          : [];
+        if (!root) return [];
+        if (!moved) return [workspace_panel(root, p, p.snap)];
+        const place = { ...p, x: p.x + moved.x, y: p.y + moved.y };
+        return [workspace_panel(root, place)];
       });
+    const splits_of = (window: SavedWindow) => ({
+      x: window.split_x ?? 0.5,
+      y: window.split_y ?? 0.5,
+    });
     const [page, ...windows] = saved.windows;
     const main = build(page.root);
     const panels = panels_of(page.panels);
@@ -378,14 +393,16 @@ class AppManager {
       };
       const root = build(window.root);
       if (root && as_windows) {
-        made.push(workspace_window(root, panels_of(window.panels), place));
+        const inner = panels_of(window.panels);
+        made.push(workspace_window(root, inner, place, splits_of(window)));
         continue;
       }
       if (root) panels.push(workspace_panel(root, place));
-      panels.push(...panels_of(window.panels, place.x, place.y));
+      panels.push(...panels_of(window.panels, place));
     }
     //Every made application has its main content, contents it made are in the trees
-    return { apps: [...apps.values()], main, panels, windows: made };
+    const splits = splits_of(page);
+    return { apps: [...apps.values()], main, panels, windows: made, splits };
   }
 }
 
@@ -426,7 +443,8 @@ function is_node(value: unknown): value is SavedNode {
   return (
     Array.isArray(value.content) &&
     (value.side === undefined || SIDES.includes(value.side)) &&
-    (value.compact === undefined || typeof value.compact === "boolean")
+    (value.compact === undefined || typeof value.compact === "boolean") &&
+    (value.bar_width === undefined || is_number(value.bar_width))
   );
 }
 
@@ -449,8 +467,9 @@ function parse_saved(value: unknown): Option<AppManagerSaved> {
     is_number(p.x) &&
     is_number(p.y) &&
     is_number(p.width) &&
-    is_number(p.height);
-  const place = (w: Record<string, unknown>, key: string) =>
+    is_number(p.height) &&
+    (p.snap === undefined || PANEL_SNAPS.includes(p.snap as PanelSnap));
+  const optional = (w: Record<string, unknown>, key: string) =>
     w[key] === undefined || is_number(w[key]);
   const windows = value.windows.every(
     (w) =>
@@ -458,7 +477,9 @@ function parse_saved(value: unknown): Option<AppManagerSaved> {
       is_node(w.root) &&
       Array.isArray(w.panels) &&
       w.panels.every(is_panel) &&
-      ["x", "y", "width", "height"].every((key) => place(w, key)),
+      ["x", "y", "width", "height", "split_x", "split_y"].every((key) =>
+        optional(w, key),
+      ),
   );
   return apps && windows ? some(value as unknown as AppManagerSaved) : none();
 }

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  icon_compress_sideways_rounded,
   icon_sort_1_9_rounded,
   icon_sort_9_1_rounded,
   icon_sort_a_z_rounded,
@@ -94,6 +95,7 @@ describe("Custom icons", () => {
       ["icon_sort_z_a_rounded", icon_sort_z_a_rounded],
       ["icon_sort_1_9_rounded", icon_sort_1_9_rounded],
       ["icon_sort_9_1_rounded", icon_sort_9_1_rounded],
+      ["icon_compress_sideways_rounded", icon_compress_sideways_rounded],
     ] as const) {
       const icon = func();
       expect(icon).toBeInstanceOf(SVGSVGElement);

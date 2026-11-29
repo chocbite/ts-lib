@@ -1,4 +1,6 @@
 import { settings_init } from "#settings";
+import { px_to_rem } from "#theme";
+import { panel_container } from "../container";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   app_manager,
@@ -228,6 +230,75 @@ describe("Saving", () => {
     expect(restored.apps().length).toBe(1);
   });
 
+  it("saves the snap of the panels and the split lines of the page, and opens them again", async () => {
+    const made = manager();
+    made.open(Notes, { name: "a" });
+    const c = made.open(Notes, { name: "b" }).content("main")!;
+    popout(main_layout(made), group_with(made, c), c);
+    await Promise.resolve();
+    const panel = c.closest<Panel>("composition-panel")!;
+    panel.children[1].dispatchEvent(
+      new MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+    );
+    [...document.querySelectorAll<HTMLElement>("contextmenu-option")]
+      .find((o) => o.querySelector(".text")?.textContent === "Full screen")!
+      .click();
+    const saved = JSON.parse(await made.to_json()) as AppManagerSaved;
+    expect(saved.windows[0].panels[0].snap).toBe("full");
+    expect(saved.windows[0].split_x).toBe(0.5);
+    saved.windows[0].panels[0].snap = "left";
+    saved.windows[0].split_x = 0.3;
+    const restored = manager(saved);
+    const back = restored
+      .find(Notes, "b")!
+      .content("main")!
+      .closest<Panel>("composition-panel")!;
+    expect(back.classList.contains("snapped")).toBe(true);
+    expect(px_to_rem(back.getBoundingClientRect().width)).toBeCloseTo(
+      panel_container().width * 0.3,
+      1,
+    );
+    panel_container().set({ split_x: 0.5 });
+  });
+
+  it("opens a saved value without snaps and split lines, but not one with a snap it does not know", async () => {
+    const made = manager();
+    const c = made.open(Notes, { name: "a" }).content("main")!;
+    made.open(Notes, { name: "b" });
+    popout(main_layout(made), group_with(made, c), c);
+    await Promise.resolve();
+    const saved = JSON.parse(await made.to_json()) as {
+      windows: Record<string, unknown>[];
+    };
+    const [page] = saved.windows;
+    delete page.split_x;
+    delete page.split_y;
+    const [panel] = page.panels as Record<string, unknown>[];
+    delete panel.snap;
+    expect(manager(saved).apps().length).toBe(2);
+    panel.snap = "sideways";
+    expect(manager(saved).apps().length).toBe(0);
+    panel.snap = "left";
+    page.split_x = "middle";
+    expect(manager(saved).apps().length).toBe(0);
+  });
+
+  it("saves the width of the tab bar of a group, and opens it again", async () => {
+    const made = manager();
+    const c = made.open(Notes, { name: "a" }).content("main")!;
+    group_with(made, c).set({ side: "left", bar_width: 14 });
+    const saved = JSON.parse(await made.to_json()) as AppManagerSaved;
+    expect(saved.windows[0].root).toHaveProperty("bar_width", 14);
+    const restored = manager(saved);
+    const back = restored.find(Notes, "a")!.content("main")!;
+    expect(group_with(restored, back).bar_width_state()?.get()).toMatchObject({
+      ok: true,
+      value: 14,
+    });
+    (saved.windows[0].root as { bar_width: unknown }).bar_width = "wide";
+    expect(manager(saved).apps().length).toBe(0);
+  });
+
   it("saves a group without a shown tab without errors", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const saved = JSON.parse(await manager().to_json()) as {
@@ -257,6 +328,23 @@ describe("Saving", () => {
     second.set("workspace", stored as never);
     const restored = app_manager({ apps: [Notes], settings: second });
     expect(restored.apps().map((app) => app.key)).toEqual(["stored"]);
+  });
+
+  it("stores the side and compact the user gives a group made by a split", async () => {
+    const group = settings_init("@test/app-manager-split", "1.0.0", "Apps", "");
+    const settings = group.make_sub_group("split", "Split", "");
+    const made = manager(undefined, { settings });
+    const info = made.open(Notes, { name: "a" }).info();
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    group_with(made, info).set({ side: "right", compact: true });
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    const stored = settings.get<unknown>("workspace", undefined).value as {
+      windows: { root: { children: object[] } }[];
+    };
+    expect(stored.windows[0].root.children[1]).toMatchObject({
+      side: "right",
+      compact: true,
+    });
   });
 });
 
@@ -369,6 +457,20 @@ describe("Windows", () => {
     expect(saved.windows[0].panels.length).toBe(3);
   });
 
+  it("unsnaps the panels of a browser window opened as panels of the page", async () => {
+    const saved_value = await saved_windows();
+    saved_value.windows[1].panels[0].snap = "left";
+    await WINDOW_REOPEN.write(WindowReopen.Main);
+    const restored = manager(saved_value);
+    await WINDOW_REOPEN.write(WindowReopen.Windows);
+    const saved = await saved_of(restored);
+    expect(saved.windows[0].panels.map((p) => p.snap)).toEqual([
+      "none",
+      "none",
+      "none",
+    ]);
+  });
+
   describe("set to windows", () => {
     const click = () =>
       document.dispatchEvent(
@@ -386,6 +488,24 @@ describe("Windows", () => {
       expect(in_window(restored, "c")).toBe(true);
       const again = await saved_of(restored);
       expect(again.windows.map((w) => w.panels.length)).toEqual([0, 1, 0]);
+    });
+
+    it("keeps the snap of the panels of a window and its split lines", async () => {
+      const saved = await saved_windows();
+      saved.windows[1].panels[0].snap = "left";
+      saved.windows[1].split_x = 0.3;
+      await WINDOW_REOPEN.write(WindowReopen.Windows);
+      const restored = manager(saved);
+      const b = main_of(restored, "b");
+      const panel = b.closest<Panel>("composition-panel")!;
+      expect(panel.classList.contains("snapped")).toBe(true);
+      expect(px_to_rem(panel.getBoundingClientRect().width)).toBeCloseTo(
+        panel_container(b).width * 0.3,
+        1,
+      );
+      const again = await saved_of(restored);
+      expect(again.windows[1].panels[0].snap).toBe("left");
+      expect(again.windows[1].split_x).toBe(0.3);
     });
 
     it("keeps them hidden, nothing in the page, until clicks and key presses open them one each", async () => {

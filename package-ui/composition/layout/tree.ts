@@ -38,6 +38,14 @@ export interface LayoutOpenOptions {
   side?: LayoutSide;
 }
 
+/**Place of a panel in rem, its top left corner in the panel container of its page, which covers the page, and its size*/
+export interface LayoutPlace {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**Called on the owner of a layout, internal to this module*/
 export const OWNER_CAN_POPOUT = Symbol("owner_can_popout");
 export const OWNER_POPOUT = Symbol("owner_popout");
@@ -46,10 +54,16 @@ export const OWNER_CAN_EMPTY = Symbol("owner_can_empty");
 /**What a layout belongs to, given when the layout is created and never changed, like a workspace,
  * tabs move only between layouts with the same owner, and layouts without an owner*/
 export interface LayoutOwner {
-  /**Whether the owner can take tabs popped out of the layout right now*/
-  [OWNER_CAN_POPOUT](layout: Layout): boolean;
-  /**Takes content the layout popped out, already taken out of the layout, rect is where its group was on the page*/
-  [OWNER_POPOUT](layout: Layout, content: ContentBase, rect: DOMRect): void;
+  /**Whether the owner can take tabs popped out of the layout right now, into a panel or a browser window of their own*/
+  [OWNER_CAN_POPOUT](layout: Layout, window: boolean): boolean;
+  /**Takes content the layout popped out, already taken out of the layout, into a panel at the place,
+   * or a browser window opening there*/
+  [OWNER_POPOUT](
+    layout: Layout,
+    content: ContentBase,
+    place: LayoutPlace,
+    window: boolean,
+  ): void;
   /**Whether the last tab of the layout can leave it*/
   [OWNER_CAN_EMPTY](layout: Layout): boolean;
   /**The tree of the layout became an empty tab group, like a panel whose last tab was dragged out*/

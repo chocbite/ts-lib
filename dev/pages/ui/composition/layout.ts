@@ -3,6 +3,7 @@ import {
   LayoutSide,
   type ContentCreateOptions,
   type LayoutNode,
+  type LayoutTabsSide,
 } from "@chocbite/ts-lib-ui/composition";
 import ctm from "@chocbite/ts-lib-ui/context_menu";
 import {
@@ -75,7 +76,7 @@ const follow_tree = (
 {
   const sec = section(
     "Layout",
-    "Drag a tab: onto a tab bar to put it between the tabs, onto the middle of a group to add it there, onto an edge of a group to split the group, onto the outer edge of the layout to split the whole layout. Escape while dragging cancels. A group left empty disappears, a split left with one group gives its space back. Drag the lines between groups to size them, a group never gets smaller than its contents' min width, Wide has min width 24rem. Middle click or × closes closable tabs, right click a tab for Close, Pop out, Split right and Split down. Pop out moves the tab into a new panel with a layout of its own, tabs drag between it and this layout, and the panel closes when its last tab leaves. Arrow keys move between the tabs of a group, Enter goes into the content. The layout is a tree of states, the text below follows them, it changes only when the layout writes them",
+    "Drag a tab: onto a tab bar to put it between the tabs, onto the middle of a group to add it there, onto an edge of a group to split the group, onto the outer edge of the layout to split the whole layout. Escape while dragging cancels. A group left empty disappears, a split left with one group gives its space back. Drag the lines between groups to size them, a group never gets smaller than its contents' min width, Wide has min width 24rem. Middle click or × closes closable tabs, right click a tab for Close, Close others, Close to the right, Close all, Pop out, Split/Join (Split right, left, down and up into a new group, Join right, left, down and up into the group beside it), Tabs at and Compact tabs. The empty space of a tab bar has Close all, Tabs at and Compact tabs too. Pop out moves the tab into a new panel with a layout of its own, tabs drag between it and this layout, and the panel closes when its last tab leaves. Drag a tab out of the browser window and let go there to open it in a window of its own, Escape still cancels the drag. Arrow keys move between the tabs of a group, Enter goes into the content. The layout is a tree of states, the text below follows them, it changes only when the layout writes them",
   );
   const title = state.from_w("Renamed by state");
   let count = 0;
@@ -213,8 +214,16 @@ const follow_tree = (
 {
   const sec = section(
     "Tab sides and compact tabs",
-    "Right click a tab for Tabs at, to put the tabs of its group at a side, and Compact tabs, to show only icons, a content without an icon shows the first letter of its title. The whole title shows when hovering a tab. Tabs are never wider than 14rem, the long title is cut short. Drag tabs into the side bars, the line shows where they go",
+    "Right click a tab for Tabs at, to put the tabs of its group at a side, and Compact tabs, to show only icons, a content without an icon shows the first letter of its title. The whole title shows when hovering a tab. Tabs are never wider than 14rem, the long title is cut short. Drag tabs into the side bars, the line shows where they go. " +
+      "Drag the line between a side bar and its content to size the bar, the line lights up when hovered. It stops at 6rem, dragged past half of that the bar becomes compact, and a compact bar dragged out opens again, the width from before the drag is kept for when Compact tabs is turned off. In touch mode the line is a strip like the sizers between groups. The right group writes its bar width and compact states, the line below follows them",
   );
+  const bar_width = state.ok_w(10);
+  const right_compact = state.ok_w(false);
+  const info = sec.appendChild(document.createElement("div"));
+  const show_info = () =>
+    (info.textContent = `Right group bar ${bar_width.ok().toFixed(1)} rem${right_compact.ok() ? ", compact" : ""}`);
+  bar_width.sub(show_info);
+  right_compact.sub(show_info, true);
   const tabs = (name: string) => [
     demo(
       { title: `${name} files`, icon: material_folder_rounded, closable: true },
@@ -264,7 +273,9 @@ const follow_tree = (
           comp.layout_tabs({
             content: tabs("Right"),
             side: "right",
-            size: 1.5,
+            size: 2.5,
+            bar_width,
+            compact: right_compact,
           }),
         ],
       }),
@@ -339,5 +350,59 @@ const follow_tree = (
   box(r, "Left", { width: "28rem", height: "16rem" }).appendChild(make("Left"));
   box(r, "Right", { width: "28rem", height: "16rem" }).appendChild(
     make("Right"),
+  );
+}
+
+//      _____  ______ ______      _    _ _   _______ _____
+//     |  __ \|  ____|  ____/\   | |  | | | |__   __/ ____|
+//     | |  | | |__  | |__ /  \  | |  | | |    | | | (___
+//     | |  | |  __| |  __/ /\ \ | |  | | |    | |  \___ \
+//     | |__| | |____| | / ____ \| |__| | |____| |  ____) |
+//     |_____/|______|_|/_/    \_\\____/|______|_| |_____/
+{
+  const sec = section(
+    "Tab defaults",
+    "The layout gives the side, compact and side bar width of the tabs to its groups that have none of their own, the buttons change the defaults, sizing the side bar of a group gives it a width of its own. The right group has its tabs at the left of its own and does not follow. Split a group, the new group follows the defaults, and Tabs at or Compact tabs in the menu of a tab gives that group values of its own. Popped out panels and windows have layouts with the tabs at the bottom",
+  );
+  const side = state.ok_w<LayoutTabsSide>("bottom");
+  const compact = state.ok_w(false);
+  const width = state.ok_w(10);
+  const tabs = (name: string) =>
+    [1, 2].map((i) =>
+      demo(
+        {
+          title: `${name} ${i}`,
+          icon: material_description_rounded,
+          closable: true,
+        },
+        `${name} ${i}`,
+      ),
+    );
+  controls(sec, {
+    Top: () => side.write_sync("top"),
+    Bottom: () => side.write_sync("bottom"),
+    Left: () => side.write_sync("left"),
+    Right: () => side.write_sync("right"),
+    "Compact on or off": () => compact.write_sync(!compact.ok()),
+    "Width 7": () => width.write_sync(7),
+    "Width 14": () => width.write_sync(14),
+  });
+  box(sec, "Layout with tabs_side, tabs_compact and tabs_width states", {
+    width: "40rem",
+    maxWidth: "100%",
+    height: "18rem",
+  }).appendChild(
+    comp.layout({
+      tabs_side: side,
+      tabs_compact: compact,
+      tabs_width: width,
+      root: comp.layout_split({
+        direction: "row",
+        children: [
+          comp.layout_tabs({ content: tabs("Follows") }),
+          comp.layout_tabs({ content: tabs("Own"), side: "left" }),
+        ],
+      }),
+    }),
   );
 }

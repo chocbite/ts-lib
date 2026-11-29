@@ -2,6 +2,7 @@ import {
   comp,
   type ContentCreateOptions,
   type LayoutNode,
+  type LayoutTabsSide,
   type WorkspacePanel,
   type WorkspaceWindow,
 } from "@chocbite/ts-lib-ui/composition";
@@ -13,7 +14,7 @@ import {
 import { DOCUMENT_HANDLER } from "@chocbite/ts-lib-ui/document";
 import { ok } from "@chocbite/ts-lib/result";
 import state from "@chocbite/ts-lib/state";
-import { box, section } from "../../../helpers";
+import { box, controls, section } from "../../../helpers";
 
 /**Names of the demo contents, for the text of the tree*/
 const NAMES = new WeakMap<object, string>();
@@ -61,7 +62,7 @@ const describe = (node: LayoutNode | undefined, depth = 0): string => {
 {
   const sec = section(
     "Workspace",
-    "Right click a tab and Pop out to put it in a panel, a tab alone in the main layout has no Pop out. Drag tabs between the main layout and the panels, and between panels, a panel is removed when its last tab leaves. The title bar of a panel shows the shown tab of the group worked in last, and moves the panel, its menu has Open in window: the panel becomes a browser window, drag tabs between the window and the page with the mouse (touch drags stay within a window), Pop out in the window makes a panel in that window, closing the window brings it back as a panel of the page with its panels. A new panel has its tabs at the bottom. The close button shows when every tab in the panel can be closed, Terminal can not, and closes them all. The panels are in the panel container of the page, like all panels, so they stay where they are when the page scrolls, the starting panel is placed over the box when the page loads. The text below follows the states of the workspace and its nodes, the windows with their panels, place and size",
+    "Right click a tab and Pop out to put it in a panel, a tab alone in the main layout has no Pop out. Drag tabs between the main layout and the panels, and between panels, a panel is removed when its last tab leaves. The title bar of a panel shows the shown tab of the group worked in last, and moves the panel, its menu has Open in window: the panel becomes a browser window, drag tabs between the window and the page with the mouse (touch drags stay within a window), Pop out in the window makes a panel in that window, closing the window brings it back as a panel of the page with its panels. Drag a tab out of the browser windows and let go there to make it a window of the workspace. A new panel has its tabs at the bottom. Snap a panel from its title bar menu, by a double click on it or by dragging it to an edge of the page, the text shows its snap and the split lines of each window. The close button shows when every tab in the panel can be closed, Terminal can not, and closes them all. The panels are in the panel container of the page, like all panels, so they stay where they are when the page scrolls, the starting panel is placed over the box when the page loads. The text below follows the states of the workspace and its nodes, the windows with their panels, place and size",
   );
   const root = state.ok_w<LayoutNode>(
     comp.layout_split({
@@ -117,20 +118,40 @@ const describe = (node: LayoutNode | undefined, depth = 0): string => {
     ),
   ];
   const windows = state.ok_w<WorkspaceWindow[]>([
-    { root, panels: state.ok_w(panels) },
+    {
+      root,
+      panels: state.ok_w(panels),
+      split_x: state.ok_w(0.5),
+      split_y: state.ok_w(0.5),
+    },
   ]);
-  area.appendChild(comp.workspace({ windows }));
+  //Defaults of the tabs of the main layout, the panels and windows have theirs at the bottom
+  const tabs_side = state.ok_w<LayoutTabsSide>("top");
+  const tabs_compact = state.ok_w(false);
+  controls(sec, {
+    "Main tabs top": () => tabs_side.write_sync("top"),
+    "Main tabs bottom": () => tabs_side.write_sync("bottom"),
+    "Main tabs left": () => tabs_side.write_sync("left"),
+    "Main tabs compact on or off": () =>
+      tabs_compact.write_sync(!tabs_compact.ok()),
+  });
+  area.appendChild(comp.workspace({ windows, tabs_side, tabs_compact }));
   const tree = sec.appendChild(document.createElement("pre"));
   const show = () => {
     const n = (v: number) => v.toFixed(1);
     const place = (p: Partial<WorkspacePanel>) =>
-      p.x && p.y && p.width && p.height
+      (p.x && p.y && p.width && p.height
         ? ` at ${n(p.x.ok())}, ${n(p.y.ok())} size ${n(p.width.ok())} x ${n(p.height.ok())}`
+        : "") + (p.snap ? ` snap ${p.snap.ok()}` : "");
+    const splits = (w: WorkspaceWindow) =>
+      w.split_x && w.split_y
+        ? ` split lines ${n(w.split_x.ok() * 100)}% ${n(w.split_y.ok() * 100)}%`
         : "";
     const text = windows
       .ok()
       .flatMap((w, i) => [
         (i === 0 ? "page" : `window ${i}${place(w)}`) +
+          splits(w) +
           "\n" +
           describe(w.root.ok(), 1),
         ...w.panels

@@ -485,8 +485,8 @@ describe("List advanced search", () => {
     });
     open_from_menu(container);
     const panel = dialog()!.closest<HTMLElement>("composition-panel")!;
-    expect(panel.classList.contains("size-x")).toBe(true);
-    expect(panel.classList.contains("size-y")).toBe(true);
+    expect(panel.classList.contains("size-e")).toBe(true);
+    expect(panel.classList.contains("size-s")).toBe(true);
     const buttons = dialog()!.querySelector<HTMLElement>(":scope > .buttons")!;
     //Taller than the content, the buttons are at the bottom instead of under the conditions
     panel.style.height = "40rem";
