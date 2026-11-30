@@ -26,7 +26,8 @@ import type {
   StateProxyWriteSync,
 } from "./proxy";
 
-export const STATE_VIEWER_OVERRIDE_KEY = Symbol("STATE_VIEWER_OVERRIDE_KEY");
+/**Key of a method giving what is walked instead of the value it is on, by sub_structure and to_json, like a class instance giving its states*/
+export const STATE_STRUCTURE_KEY = Symbol("state_structure");
 
 export type StateResult<T> = ResultNice<T>;
 
@@ -65,6 +66,67 @@ export type SubValue<S> = S extends {
 /**Function used to subscribe to state changes
  * @template RT - The type of the state’s value when read.*/
 export type StateSub<RRT extends StateResult<any>> = (value: RRT) => void;
+
+//###########################################################################################################################################################
+//      _____ _______ _____  _    _  _____ _______ _    _ _____  ______
+//     / ____|__   __|  __ \| |  | |/ ____|__   __| |  | |  __ \|  ____|
+//    | (___    | |  | |__) | |  | | |       | |  | |  | | |__) | |__
+//     \___ \   | |  |  _  /| |  | | |       | |  | |  | |  _  /|  __|
+//     ____) |  | |  | | \ \| |__| | |____   | |  | |__| | | \ \| |____
+//    |_____/   |_|  |_|  \_\\____/ \_____|  |_|   \____/|_|  \_\______|
+
+/**A key in the path to a state inside the value of a state, an index of an array or a key of an object*/
+export type StateStructureKey = string | number;
+
+/**Levels StateStructurePart gives exactly, each key and each state inside a state is one,
+ * a type holding itself, like a tree of groups, would give paths forever, deeper levels are any keys*/
+type StateStructureDepth = 10;
+
+/**The paths to the states inside a value of type T, a state inside a state adds no key,
+ * a value giving what is walked instead of itself with STATE_STRUCTURE_KEY gives the paths in what it gives*/
+type StateStructurePart<T, D extends 0[]> = D["length"] extends StateStructureDepth
+  ? StateStructureKey[]
+  : 0 extends 1 & T
+    ? StateStructureKey[]
+    : unknown extends T
+      ? StateStructureKey[]
+      : T extends StateBase<infer R, any, any>
+        ? [] | StateStructurePart<ResultInferOk<R>, [...D, 0]>
+        : T extends { [STATE_STRUCTURE_KEY](): infer W }
+          ? StateStructurePart<W, [...D, 0]>
+          : T extends (...args: any[]) => any
+            ? never
+            : T extends { toJSON(): any }
+              ? never
+              : T extends readonly (infer E)[]
+                ? [number, ...StateStructurePart<E, [...D, 0]>]
+                : T extends object
+                  ? {
+                      [K in keyof T & StateStructureKey]-?: [
+                        K extends number ? `${K}` : K,
+                        ...StateStructurePart<Exclude<T[K], undefined>, [...D, 0]>,
+                      ];
+                    }[keyof T & StateStructureKey]
+                  : never;
+
+/**The paths sub_structure of a state of type S gives, [] is the state itself.
+ * The infer keeps the paths of a generic state a list of keys to TypeScript, without it TypeScript would walk every branch of
+ * StateStructurePart to see that the paths are a list, which runs out of stack*/
+export type StateStructurePath<S> =
+  StateStructureWithSelf<StateStructurePart<ResultInferOk<SubValue<S>>, []>> extends infer P extends
+    StateStructureKey[]
+    ? P
+    : never;
+/**Adds the path of the state itself, a value of any type already has any path*/
+type StateStructureWithSelf<P> = StateStructureKey[] extends P ? StateStructureKey[] : [] | P;
+
+/**Function told by sub_structure of a change of a state in the tree of a state.
+ * path is the keys from the state subscribed to down to the state that changed, value and state are the ones of the state that changed*/
+export type StateStructureSub<P = StateStructureKey[]> = (
+  path: P,
+  value: StateResult<unknown>,
+  state: State<unknown, any>,
+) => void;
 
 export type StateInferResult<S extends State<any>> =
   S extends StateROA<infer RT>
@@ -125,7 +187,7 @@ export const STATE_KEY = Symbol("state");
 type StateJsonDepth = 30;
 
 /**true for types JSON can represent, states holding such types included, false otherwise
- * A value giving what is walked instead of itself with STATE_VIEWER_OVERRIDE_KEY is checked by what it gives, like to_json writes it
+ * A value giving what is walked instead of itself with STATE_STRUCTURE_KEY is checked by what it gives, like to_json writes it
  * Counts the levels in D, so a type holding itself, like a tree of groups, stops at StateJsonDepth instead of making TypeScript give up*/
 type StateJsonPart<T, D extends 0[] = []> = D["length"] extends StateJsonDepth
   ? true
@@ -135,7 +197,7 @@ type StateJsonPart<T, D extends 0[] = []> = D["length"] extends StateJsonDepth
       ? true
       : T extends StateBase<infer R, any, any>
         ? StateJsonPart<ResultInferOk<R>, [...D, 0]>
-        : T extends { [STATE_VIEWER_OVERRIDE_KEY](): infer W }
+        : T extends { [STATE_STRUCTURE_KEY](): infer W }
           ? StateJsonPart<W, [...D, 0]>
           : T extends (...args: any[]) => any
             ? false
@@ -190,6 +252,19 @@ export interface StateBase<
   ): NoInfer<F>;
   /**This removes a function as a subscriber to the state*/
   unsub<S, F extends StateSub<SubValue<S>>>(this: S, func: F): NoInfer<F>;
+
+  /**Adds a function told when the state, or any state in its value, changes, at any depth: states in states, and states in arrays and objects.
+   * It gets the path to the state that changed, its new value and the state, not the values it starts from.
+   * A state found in more than one place is told once per path*/
+  sub_structure<S, F extends StateStructureSub<StateStructurePath<S>>>(
+    this: S,
+    func: F,
+  ): NoInfer<F>;
+  /**Removes a function added with sub_structure*/
+  unsub_structure<S, F extends StateStructureSub<StateStructurePath<S>>>(
+    this: S,
+    func: F,
+  ): NoInfer<F>;
 
   /**This returns related states if any*/
   related(): REL;

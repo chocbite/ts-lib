@@ -1,8 +1,5 @@
 import { ok, type Option, type ResultOk } from "@chocbite/ts-lib/result";
-import st, {
-  type StateJsonCompatible,
-  type StateROAW,
-} from "@chocbite/ts-lib/state";
+import type { StateJsonCompatible, StateROAW } from "@chocbite/ts-lib/state";
 
 let name_transformer: ((name: string) => string) | undefined;
 
@@ -215,7 +212,7 @@ export class SettingsGroup {
     if (id in this.settings)
       throw new Error("Settings already registered " + this.path_id + "/" + id);
     this.settings[id] = new Setting(state, name, description);
-    st.v.viewer(state, async () => {
+    state.sub_structure(async () => {
       localStorage[this.path_id + "/" + id] = await (transform
         ? transform(state)
         : state.to_json());
@@ -225,7 +222,7 @@ export class SettingsGroup {
 
   /**Registers a state like register, but stores it a delay after the last change, for states changing often or storing much, like a page of widgets
    * The value is stored as JSON with the values of every state in it, see to_json of the state
-   * Changes of the state and of any state in its value are followed at any depth, see the viewer of the state module,
+   * Changes of the state and of any state in its value are followed at any depth, see sub_structure of the state,
    * and stored once a delay after the last change, so a burst of changes is stored once.
    * Waiting stores are stored right away when the page is hidden or closed.
    * Loading builds the states again from the JSON, give get a check that does it, as JSON alone does not tell which values were states
@@ -251,7 +248,7 @@ export class SettingsGroup {
       });
     };
     let timeout: number | undefined;
-    st.v.viewer(state, () => {
+    state.sub_structure(() => {
       clearTimeout(timeout);
       pending_stores.set(key, store);
       timeout = window.setTimeout(() => {

@@ -12,13 +12,15 @@ import {
 import { not_writable, state_errors } from "./errors";
 import { IS } from "./helpers/is";
 import { STATE_ARRAY_READ_KEY, STATE_OBJECT_READ_KEY } from "./helpers/read_keys";
+import { structure_sub, structure_unsub } from "./structure";
 import {
   StateResult as SR,
   STATE_KEY,
-  STATE_VIEWER_OVERRIDE_KEY,
+  STATE_STRUCTURE_KEY,
   StateRelated,
   type State,
   type StateBase as Base,
+  type StateStructureSub,
   type StateSub,
 } from "./types";
 
@@ -198,6 +200,14 @@ export abstract class StateBase<
     if (subscribers?.delete(func)) {
       if (this.amount() === 0) this.on_unsub();
     } else console.error("Subscriber not found with state", this, func);
+    return func;
+  }
+  sub_structure<F extends StateStructureSub<any>>(func: F): F {
+    structure_sub(this as State<unknown, any>, func);
+    return func;
+  }
+  unsub_structure<F extends StateStructureSub<any>>(func: F): F {
+    structure_unsub(this as State<unknown, any>, func);
     return func;
   }
 
@@ -393,6 +403,15 @@ export class StateReadOnly<
   unsub<F extends StateSub<any>>(func: F): F {
     return this.#state.unsub(func);
   }
+  //Its own structure subscription, so the state told to the subscriber is this view and not the state it views
+  sub_structure<F extends StateStructureSub<any>>(func: F): F {
+    structure_sub(this as State<unknown, any>, func);
+    return func;
+  }
+  unsub_structure<F extends StateStructureSub<any>>(func: F): F {
+    structure_unsub(this as State<unknown, any>, func);
+    return func;
+  }
   in_use(): this | undefined {
     return this.#state.in_use() ? this : undefined;
   }
@@ -480,8 +499,8 @@ async function result_to_json(result: SR<unknown>, path: string) {
 async function value_to_json(val: unknown, path: string): Promise<string> {
   const value =
     val instanceof Object
-      ? ((val as { [STATE_VIEWER_OVERRIDE_KEY]?: () => unknown })[
-          STATE_VIEWER_OVERRIDE_KEY
+      ? ((val as { [STATE_STRUCTURE_KEY]?: () => unknown })[
+          STATE_STRUCTURE_KEY
         ]?.() ?? val)
       : val;
   if (IS.state(value)) return result_to_json(await value.read(), path);

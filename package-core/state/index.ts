@@ -19,14 +19,13 @@ import {
 import { as_state } from "./helpers/state_or_val";
 import { STRING } from "./helpers/string";
 import { UTIL } from "./helpers/util";
-import { VIEWER } from "./helpers/viewer";
 import { rea, reaw, res, resw, resws, roa, roaw, ros, rosw, rosws } from "./local";
 //Registers the proxy maker the proxy methods of every state use, see set_proxy_maker
 import "./proxy";
 //Registers the maker of the nested method of every state, see set_nested_maker
 import "./nested";
 import { RESOURCE } from "./remote";
-import { StateResult as SR, STATE_KEY } from "./types";
+import { StateResult as SR, STATE_KEY, STATE_STRUCTURE_KEY } from "./types";
 
 export const state = {
   //Quick access states
@@ -118,14 +117,14 @@ export const state = {
   util: UTIL as typeof UTIL,
   /**Functions to determine if a variable is a state*/
   is: IS as typeof IS,
-  /**Helper functionality to recursively subscribe to any state changes in a tree of states */
-  v: VIEWER as typeof VIEWER,
-  /**Helper functionality to recursively subscribe to any state changes in a tree of states */
-  viewer: VIEWER as typeof VIEWER,
   /* eslint-enable @typescript-eslint/no-unnecessary-type-assertion */
   /**The state key is a symbol used to identify state objects
    * To implement a custom state, set this key to true on the object */
   STATE_KEY,
+  /**Key of a method giving what sub_structure and to_json walk instead of the value it is on, like a class instance giving its states*/
+  //Without the cast the object widens it to symbol, a class needs the unique symbol to name a method with it
+  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-assertion
+  STRUCTURE_KEY: STATE_STRUCTURE_KEY as typeof STATE_STRUCTURE_KEY,
   /**Utility base class for state, with basic state functionality */
   class: StateBase,
   /**The kinds of the NiceErrors the state system makes, like state.errors.NOT_WRITABLE*/
@@ -207,7 +206,6 @@ export {
   type StateStringHelperSync,
   type StateStringRelated,
 } from "./helpers/string";
-export { viewer as observe } from "./helpers/viewer";
 export {
   type StateLocalREA,
   type StateLocalREAW,
@@ -273,6 +271,9 @@ export type {
   StateROSW,
   StateROSWS,
   StateHelperSync,
+  StateStructureKey,
+  StateStructurePath,
+  StateStructureSub,
   StateSub,
   StateWriteType,
 } from "./types";

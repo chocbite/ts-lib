@@ -471,15 +471,13 @@ describe("Inputs of the nodes", () => {
     expect(group.classList.contains("compact")).toBe(true);
   });
 
-  it("tells a viewer of the tree when set gives an input another state, and follows the new state", async () => {
+  it("tells a structure subscriber of the tree when set gives an input another state, and follows the new state", () => {
     const group = tabs(closable("A"));
     const other = tabs(closable("B"));
     const root = split("row", group, other);
     show(layout({ root }));
     const told = vi.fn();
-    state.v.viewer(state.ok(root), told);
-    //The viewer subscribes once it has the first value
-    await Promise.resolve();
+    state.ok(root).sub_structure(told);
     const changes: [() => void, string][] = [
       [() => other.set({ side: "left" }), "side"],
       [() => write_if(other.side_state(), "right"), "side written"],

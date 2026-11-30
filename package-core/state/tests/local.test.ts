@@ -256,7 +256,7 @@ describe("to_json", function () {
     expectTypeOf<StateJsonCompatible<bigint>>().toEqualTypeOf<false>();
   });
 
-  it("StateJsonCompatible checks what a value gives with OVERRIDE_KEY instead of the value", function () {
+  it("StateJsonCompatible checks what a value gives with STRUCTURE_KEY instead of the value", function () {
     //Methods and a reference back to itself, like a class instance holding states
     class Saved {
       readonly size = st.ok_w(1);
@@ -264,13 +264,13 @@ describe("to_json", function () {
         return this;
       }
       grow(): void {}
-      [st.v.OVERRIDE_KEY]() {
+      [st.STRUCTURE_KEY]() {
         return { size: this.size };
       }
     }
     expectTypeOf<StateJsonCompatible<StateROS<Saved>>>().toEqualTypeOf<true>();
     class Unsaveable {
-      [st.v.OVERRIDE_KEY]() {
+      [st.STRUCTURE_KEY]() {
         return { f: () => {} };
       }
     }
@@ -304,7 +304,7 @@ describe("to_json", function () {
     class Branch {
       children: Branch[] = [];
       walk(): void {}
-      [st.v.OVERRIDE_KEY]() {
+      [st.STRUCTURE_KEY]() {
         return { children: this.children };
       }
     }

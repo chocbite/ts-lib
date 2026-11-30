@@ -93,8 +93,8 @@ export abstract class NodeElement extends Base {
     this.#saved.write_sync(inputs);
   }
 
-  /**Saved as the saved inputs, see to_json and the viewer of the state module*/
-  [state.v.OVERRIDE_KEY]() {
+  /**Saved as the saved inputs, see to_json and sub_structure of the state module*/
+  [state.STRUCTURE_KEY]() {
     return this.#saved;
   }
 

@@ -189,8 +189,8 @@ export abstract class ContentBase extends Base {
   }
 
   /**Saved as the id the application manager gave it, null without one, instead of the states in its fields,
-   * see to_json and the viewer of the state module*/
-  [state.v.OVERRIDE_KEY](): readonly string[] | null {
+   * see to_json and sub_structure of the state module*/
+  [state.STRUCTURE_KEY](): readonly string[] | null {
     return this[CONTENT_ID] ?? null;
   }
 

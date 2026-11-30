@@ -131,8 +131,8 @@ export abstract class Application<P extends SettingsJson = SettingsJson> {
     return main ? main.content_close() : true;
   }
 
-  /**Saved as its type, key and props, see to_json and the viewer of the state module*/
-  [state.v.OVERRIDE_KEY]() {
+  /**Saved as its type, key and props, see to_json and sub_structure of the state module*/
+  [state.STRUCTURE_KEY]() {
     return { type: this.type, key: this.key, props: this.props };
   }
 

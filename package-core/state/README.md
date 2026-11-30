@@ -72,6 +72,8 @@ Available on every state type:
 | `proxy_map(fn)`          | A read only proxy, `fn` gets the plain value and an error is passed on as it is. The proxy is of the same kind as the state.                                                                        |
 | `proxy_ok(fn)`           | A read only ok proxy, `fn` gets the result and gives an ok result. The proxy is sync when the state is.                                                                                             |
 | `nested(select, error?)` | The state in the value of the state, `select` picks it, see [Nested States](#nested-states).                                                                                                        |
+| `sub_structure(fn)`      | Subscribe to changes of the state and of every state in its value, at any depth, see [Following a tree of states](#following-a-tree-of-states).                                                     |
+| `unsub_structure(fn)`    | Remove a structure subscription.                                                                                                                                                                    |
 
 ### Narrowed Methods
 
@@ -801,23 +803,45 @@ const scale = state.as_state(options.scale ?? 1); // StateOrValROSW<number> give
 
 `as_state` returns the read only type matching the input, `StateOrValROSW` and `StateOrValROS` give `StateROS`, `StateOrValRES` gives `StateRES` and so on.
 
-## Viewer
+## Following a tree of states
 
-`state.v.viewer(root, callback)` calls the callback when the root, or any state in its value, changes, at any depth: states holding states, and states inside arrays and objects, the same tree `to_json` writes. It is for following a whole tree of data, like storing a page of widgets whenever anything on it changes.
+`sub_structure(fn)` tells `fn` when the state, or any state in its value, changes, at any depth: states holding states, and states inside arrays and objects, the same tree `to_json` writes. It is for state holding a tree of data, like a page of widgets stored whenever anything on it changes. `unsub_structure(fn)` stops it.
 
 ```typescript
 const x = state.ok_w(1);
-const widgets = state.ok_w([{ path: "/a", options: { x } }]);
-const view = state.v.viewer(widgets, () => console.log("changed"));
-x.set_ok(2); // changed
-widgets.set_ok([]); // changed, x is no longer followed
-view.unsub();
+const widgets = state.ok_w([{ path: "/a", options: { x: x.state } }]);
+const page = state.ok({ width: 800, widgets: widgets.state });
+const told: StateStructureSub = (path, value, changed) => console.log(path, value, changed);
+page.sub_structure(told);
+x.set_ok(2); // ["widgets", 0, "options", "x"], ok(2), x.state
+widgets.array.unshift({ path: "/b", options: { x: state.ok_w(3).state } }); // ["widgets"]
+x.set_ok(4); // ["widgets", 1, "options", "x"]
+widgets.set_ok([]); // ["widgets"], x is no longer followed
+page.unsub_structure(told);
 ```
 
-- The callback is not called for the first values, only for changes.
-- When a state changes, its new value is walked again. States still in it keep their subscription, new states are subscribed and states that are gone are unsubscribed, compared by identity.
-- Async states are followed once they have a value.
-- A value can give what is walked instead of itself with `state.v.OVERRIDE_KEY`, like a class instance holding states. `to_json` uses the same key, and so does the `StateJsonCompatible` type, which checks what the method gives instead of the class, so a class with methods can be stored when it gives JSON values and states:
+- `fn` gets the path from the state subscribed to down to the state that changed, an index for an array item and a key for an object value, `[]` when it is the state itself. A state inside a state adds no key. It also gets the new value and the state that changed.
+- It is told what the changed state tells its subscribers, not the values it starts from. The first value of an async state is not told, as the state does not tell its subscribers either, the values a remote state is given are.
+- During the call the value of an array or object still carries its change list, `state.a.read(value.value)` gives the change, like in a subscriber of the state.
+- A state found in more than one place is told once per path.
+- Every state in the tree is subscribed to once, however many structure subscriptions cover it, `sub_structure` on a state inside a followed tree uses what is already followed. A change of an array or object made with its helper methods only walks the items that changed.
+- A state inside its own value, directly or through other states, is told once, the change stops where it comes back to a state it passed.
+- A read only view in the tree is told as the view, not as the state it views.
+- A function added while a change is told is not told that change, one removed before its turn is not told either.
+
+The path is typed by the value of the state:
+
+```typescript
+const a = state.ok_w(1);
+state.ok([{ a: a.state }]).sub_structure((path) => {}); // path is [] | [number, "a"]
+state.ok({ a: { b: a.state } }).sub_structure((path) => {}); // path is [] | ["a", "b"]
+```
+
+A type holding itself, like a tree of groups holding groups, has endless paths. The type is exact for 10 levels, where each key and each state inside a state counts as one, the keys after that are `StateStructureKey[]` (`string | number`). A value of type `any` or `unknown` gives `StateStructureKey[]`. `value` is typed `StateResult<unknown>` and the state `State<unknown, any>`, checking the path does not narrow them.
+
+### STRUCTURE_KEY
+
+A value can give what is walked instead of itself with a method named `state.STRUCTURE_KEY`, like a class instance holding states. Paths go through the keys of what it gives. `to_json` uses the same key, and so does the `StateJsonCompatible` type, which checks what the method gives instead of the class, so a class with methods can be stored when it gives JSON values and states:
 
 ```typescript
 class Point {
@@ -825,8 +849,8 @@ class Point {
   move(by: number) {
     this.x.set_ok(this.x.ok() + by);
   }
-  [state.v.OVERRIDE_KEY]() {
-    return { x: this.x };
+  [state.STRUCTURE_KEY]() {
+    return { x: this.x.state };
   }
 }
 ```
