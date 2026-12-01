@@ -2,7 +2,7 @@
 
 This is how elements of `@chocbite/ts-lib-ui` take their inputs, and the pattern to use from now on. Every new element follows it, and an existing element is converted to it when it is reworked.
 
-Most existing elements still use an older style: constructor options, setters and getters, or `opts`. Don't copy those into new code.
+Most existing elements still use an older style: constructor options, or setters and getters. Don't copy those into new code.
 
 The mechanics live in `Base` (`package-ui/base/base.ts`) and the key helpers in `package-ui/base/input.ts`. **`package-ui/pattern_example` is a complete example of every case below**, with tests. Copy from it when writing an element. It is not exported, and in the repo the dev page `dev/pages/ui/pattern_example.ts` shows it.
 

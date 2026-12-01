@@ -5,7 +5,7 @@ import list, {
   type ListSearchResult,
 } from "@chocbite/ts-lib-ui/list";
 import { array_from_length } from "@chocbite/ts-lib/common";
-import { ok, some } from "@chocbite/ts-lib/result";
+import { ok } from "@chocbite/ts-lib/result";
 import state, { type StateOrVal } from "@chocbite/ts-lib/state";
 import { box, code, controls, row, section } from "../../../helpers";
 //The page shows its own code under each section
@@ -579,6 +579,8 @@ function folder_list(
     /**Changes while the list shows it, the search follows it */
     load: ReturnType<typeof state.ok_w<number>>;
   }
+  //The field follows the state under a key, so a field given another state stops following the one before
+  const LOAD = Symbol("load");
   const machines = array_from_length(12, (i): Machine => ({
     id: i,
     name: `Machine ${i + 1}`,
@@ -608,7 +610,9 @@ function folder_list(
             field_gen: () => list.number_field(),
             //The field shows the state and the search reads it, both follow it
             field_apply: (field, load: Machine["load"]) =>
-              field.attach_state_to_prop("number", load, () => some(NaN)),
+              field.attach_state_to_symbol(LOAD, load, (v) => {
+                field.number = v.ok ? v.value : NaN;
+              }),
           }),
           //An object the search does not read, so only the name and load are searched
           note: list.column({

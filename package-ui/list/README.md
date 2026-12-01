@@ -545,13 +545,18 @@ A row follows the states it sorts by while the list sorts by them, and moves to 
 An error of a state, or an async state without a value yet, sorts as empty. Plain values are read when the data or the sort changes, so a list without states follows nothing. The list stops following a state once it no longer sorts by its column.
 
 ```ts
+//The field follows the state under a key, so a field given another state stops following the one before
+const LOAD = Symbol("load");
+
 list.column({
   title: "Load",
   type: "number",
   field_gen: () => list.number_field(),
   //The field shows the state, the list sorts by it, both follow it
   field_apply: (field, load: State<number>) =>
-    field.attach_state_to_prop("number", load, () => some(NaN)),
+    field.attach_state_to_symbol(LOAD, load, (v) => {
+      field.number = v.ok ? v.value : NaN;
+    }),
 });
 ```
 

@@ -1,7 +1,6 @@
 import { window_timeout } from "#document";
 import { Base, define_element } from "#base";
 import { get_cursor_position, set_cursor_position } from "#selection";
-import { some } from "@chocbite/ts-lib/result";
 import state, { type StateOrValRES } from "@chocbite/ts-lib/state";
 import { KeyboardBase } from "./base";
 import "./keyboard_keys.scss";
@@ -141,14 +140,14 @@ class KeyboardKey extends Base {
     //A dead key shows that it is waiting for the next key
     if (dead) {
       this.setAttribute("dead", "");
-      this.attach_state_ROA_to_attribute_map("active", keyboard.pending, (v) =>
-        some(v === key ? "true" : "false"),
+      this.attach_state(keyboard.pending, (v) =>
+        this.setAttribute("active", v.value === key ? "true" : "false"),
       );
     }
     if (key.includes("layer")) {
       const layer_name = key.split(":")[1];
-      this.attach_state_ROA_to_attribute_map("active", keyboard.layer, (v) =>
-        some(v === layer_name ? "true" : "false"),
+      this.attach_state(keyboard.layer, (v) =>
+        this.setAttribute("active", v.value === layer_name ? "true" : "false"),
       );
     }
   }

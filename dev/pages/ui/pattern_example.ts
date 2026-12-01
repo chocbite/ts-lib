@@ -461,13 +461,14 @@ const output = (parent: HTMLElement): HTMLPreElement => {
         }),
     ],
     [
-      "Setters + opts",
-      (i) =>
-        new SetterBox().opts({
-          width: 40 + (i % 8),
-          height: 24,
-          label: String(i),
-        }),
+      "Setters",
+      (i) => {
+        const element = new SetterBox();
+        element.width = 40 + (i % 8);
+        element.height = 24;
+        element.label = String(i);
+        return element;
+      },
     ],
   ];
   const median = (values: number[]) =>

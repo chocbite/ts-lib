@@ -1,6 +1,6 @@
 import { Base, define_element } from "#base";
 import { array_from_length } from "@chocbite/ts-lib/common";
-import { none, some } from "@chocbite/ts-lib/result";
+import { none } from "@chocbite/ts-lib/result";
 import { state, type State } from "@chocbite/ts-lib/state";
 import type { SVGFunc } from "#svg";
 import "./key_field.scss";
@@ -12,6 +12,10 @@ export interface ListKeyFieldOptions {
   /**Text shown after the icon, an error of a state is shown as the text */
   text?: string | State<string>;
 }
+
+/**Keys of the states of the options, so new options replace them */
+const ICON = Symbol("icon");
+const TEXT = Symbol("text");
 
 export class ListKeyField<A extends ListType<any>> extends Base {
   static element_name() {
@@ -65,11 +69,15 @@ export class ListKeyField<A extends ListType<any>> extends Base {
 
   set options(options: ListKeyFieldOptions | undefined) {
     if (state.is.state(options?.icon)) {
-      this.attach_state_to_prop("icon", options.icon, () => some(undefined));
-    } else this.detach_state_from_prop("icon").icon = options?.icon;
+      this.attach_state_to_symbol(ICON, options.icon, (v) => {
+        this.icon = v.ok ? v.value : undefined;
+      });
+    } else this.detach_state_from_symbol(ICON).icon = options?.icon;
     if (state.is.state(options?.text)) {
-      this.attach_state_to_prop("text", options.text, (e) => some(e.nice));
-    } else this.detach_state_from_prop("text").text = options?.text;
+      this.attach_state_to_symbol(TEXT, options.text, (v) => {
+        this.text = v.ok ? v.value : v.error.nice;
+      });
+    } else this.detach_state_from_symbol(TEXT).text = options?.text;
   }
 
   set icon(value: SVGFunc | undefined) {

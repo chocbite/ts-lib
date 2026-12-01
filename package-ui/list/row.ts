@@ -8,7 +8,7 @@ import {
   material_radio_button_checked_rounded,
   material_radio_button_unchecked_rounded,
 } from "#icons";
-import { NiceError, none, some, type Option } from "@chocbite/ts-lib/result";
+import { NiceError, none, type Option } from "@chocbite/ts-lib/result";
 import { list_errors } from "./errors";
 import {
   state,
@@ -72,6 +72,8 @@ const NO_VALUES: readonly never[] = Object.freeze([]);
 
 /**Key of the subscription of the opened state of a row */
 const OPENED = Symbol("opened");
+/**Key of the subscription of the openable state of a row */
+const OPENABLE = Symbol("openable");
 
 export interface ListRowOptions<R, T extends {}, S extends boolean> {
   /**Whether the row is open, a plain value is where the row starts, later data does not open or close it
@@ -480,12 +482,12 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     if (state.is.state(row_options.openable)) {
       //Opening waits for the first value of the state, which is immediate when connected
       this.#open_pending = start;
-      this.attach_state_to_prop("openable", row_options.openable, () =>
-        some(false),
-      );
+      this.attach_state_to_symbol(OPENABLE, row_options.openable, (v) => {
+        this.openable = v.ok && v.value;
+      });
     } else {
       this.#open_pending = false;
-      this.detach_state_from_prop("openable");
+      this.detach_state_from_symbol(OPENABLE);
       this.openable = Boolean(row_options.openable);
       if (start) this.#show_open(true);
     }
@@ -571,7 +573,7 @@ export class ListRow<R, T extends {}, A extends ListType<R>, S extends boolean>
     this.add_row = undefined;
     this.#open_pending = false;
     this.#opened_detach();
-    this.detach_state_from_prop("openable");
+    this.detach_state_from_symbol(OPENABLE);
     this.openable = false;
     this.#own_menu = undefined;
     ctm.detach(this);

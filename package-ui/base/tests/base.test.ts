@@ -1,4 +1,4 @@
-import { none, some, type ResultOk, NiceError } from "@chocbite/ts-lib/result";
+import { type ResultOk, NiceError } from "@chocbite/ts-lib/result";
 import st, {
   type StateOrVal,
   type StateOrValROS,
@@ -165,23 +165,7 @@ describe("Base intersect observer", () => {
   });
 });
 
-describe("Base attribute states", () => {
-  it("detaching an attribute twice or attaching again does not log an error", () => {
-    const element = new TestElement();
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      element.attach_state_ROA_to_attribute("data-x", st.ok("a"));
-      element.detach_state_from_attribute("data-x");
-      element.detach_state_from_attribute("data-x");
-      element.attach_state_ROA_to_attribute("data-x", st.ok("b"));
-      expect(error).not.toHaveBeenCalled();
-    } finally {
-      error.mockRestore();
-    }
-  });
-});
-
-/**Element with data properties and hooks that record their calls*/
+/**Element with hooks that record their calls*/
 class ProbeElement extends Base {
   static element_name() {
     return "probe";
@@ -189,8 +173,6 @@ class ProbeElement extends Base {
   static element_name_space() {
     return "basetest";
   }
-  value: number = 0;
-  label: string = "";
   visible_calls: [boolean, boolean][] = [];
   access_calls: AccessTypes[] = [];
   protected on_visible(is: boolean): void {
@@ -461,235 +443,13 @@ describe("Base intersect observer deferral", () => {
   });
 });
 
-describe("Base opts", () => {
-  afterEach(() => {
-    document.body.replaceChildren();
-  });
-
-  it("sets plain values and returns the element", () => {
-    const element = new ProbeElement();
-    expect(element.opts({ value: 5, label: "a" })).toBe(element);
-    expect(element.value).toBe(5);
-    expect(element.label).toBe("a");
-  });
-
-  it("attaches states to properties", () => {
-    const state = st.ok_w(2);
-    const element = document.body.appendChild(new ProbeElement());
-    element.opts({ value: state });
-    expect(element.value).toBe(2);
-    state.set_ok(3);
-    expect(element.value).toBe(3);
-  });
-
-  it("applies state values once the element connects", () => {
-    const state = st.ok_w(2);
-    const element = new ProbeElement().opts({ value: state });
-    expect(element.value).toBe(0);
-    document.body.appendChild(element);
-    expect(element.value).toBe(2);
-  });
-
-  it("a later state replaces an earlier state for the same property", () => {
-    const first = st.ok_w(1);
-    const second = st.ok_w(10);
-    const element = document.body.appendChild(new ProbeElement());
-    element.opts({ value: first });
-    element.opts({ value: second });
-    expect(first.amount()).toBe(0);
-    first.set_ok(2);
-    expect(element.value).toBe(10);
-  });
-
-  it("a plain value replaces a state attached by an earlier opts call", () => {
-    const state = st.ok_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    element.opts({ value: state });
-    element.opts({ value: 7 });
-    state.set_ok(2);
-    expect(element.value).toBe(7);
-  });
-
+describe("Base scope", () => {
   it("set returns the element and scope runs the function with it", () => {
     const element = new ProbeElement();
     const func = vi.fn();
     expect(element.scope(func)).toBe(element);
     expect(func).toHaveBeenCalledWith(element);
     expect(element.set({})).toBe(element);
-  });
-});
-
-describe("Base state to property", () => {
-  afterEach(() => {
-    document.body.replaceChildren();
-  });
-
-  it("attach_state_ROA_to_prop updates the property and detach stops it", () => {
-    const state = st.ok_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_prop("value", state);
-    expect(element.value).toBe(1);
-    state.set_ok(2);
-    expect(element.value).toBe(2);
-    element.detach_state_from_prop("value");
-    expect(state.amount()).toBe(0);
-    state.set_ok(3);
-    expect(element.value).toBe(2);
-  });
-
-  it("attach_state_ROA_to_prop only updates while visible with an observer", async () => {
-    const state = st.ok_w(1);
-    const element = new ProbeElement();
-    element.style.cssText = "display:block;height:10px;margin-top:100px;";
-    element.attach_to_intersect_observer(hidden_observer());
-    element.attach_state_ROA_to_prop("value", state);
-    document.body.appendChild(element);
-    await wait(50);
-    expect(element.value).toBe(0);
-  });
-
-  it("attach_state_ROA_to_prop_map maps values and skips none", () => {
-    const state = st.ok_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_prop_map("label", state, (v: number) =>
-      v > 0 ? some("n" + v) : none(),
-    );
-    expect(element.label).toBe("n1");
-    state.set_ok(-1);
-    expect(element.label).toBe("n1");
-    state.set_ok(2);
-    expect(element.label).toBe("n2");
-  });
-
-  it("attach_state_to_prop sets ok values and uses map_err for errors", () => {
-    const state = st.from_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    const map_err = vi.fn((e: NiceError) =>
-      e.message === "skip" ? none() : some(-1),
-    );
-    element.attach_state_to_prop("value", state, map_err);
-    expect(element.value).toBe(1);
-    state.set_err(nice_err("bad"));
-    expect(map_err.mock.calls[0]?.[0].message).toBe("bad");
-    expect(element.value).toBe(-1);
-    state.set_ok(4);
-    expect(element.value).toBe(4);
-    state.set_err(nice_err("skip"));
-    expect(element.value).toBe(4);
-  });
-
-  it("attach_state_to_prop_map maps ok values and errors separately", () => {
-    const state = st.from_w(2);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_to_prop_map(
-      "label",
-      state,
-      (e) => some("err " + e.message),
-      (v: number) => (v === 0 ? none() : some("ok " + v)),
-    );
-    expect(element.label).toBe("ok 2");
-    state.set_ok(0);
-    expect(element.label).toBe("ok 2");
-    state.set_err(nice_err("x"));
-    expect(element.label).toBe("err x");
-  });
-
-  it("attaching a second state to the same property detaches the first", () => {
-    const first = st.ok_w(1);
-    const second = st.from_w(2);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_prop("value", first);
-    element.attach_state_to_prop("value", second, () => none());
-    expect(first.amount()).toBe(0);
-    expect(second.amount()).toBe(1);
-    first.set_ok(5);
-    expect(element.value).toBe(2);
-  });
-
-  it("detach_state_from_prop without an attached state does nothing", () => {
-    const element = new ProbeElement();
-    expect(silent_error(() => element.detach_state_from_prop("value"))).toBe(0);
-  });
-
-  it("property states subscribe and unsubscribe with connection", () => {
-    const state = st.ok_w(1);
-    const element = new ProbeElement();
-    element.attach_state_ROA_to_prop("value", state);
-    document.body.appendChild(element);
-    expect(state.amount()).toBe(1);
-    element.remove();
-    expect(state.amount()).toBe(0);
-    state.set_ok(9);
-    expect(element.value).toBe(1);
-  });
-});
-
-describe("Base state to attribute", () => {
-  afterEach(() => {
-    document.body.replaceChildren();
-  });
-
-  it("attach_state_ROA_to_attribute sets the attribute and detach stops it", () => {
-    const state = st.ok_w("a");
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_attribute("data-x", state);
-    expect(element.getAttribute("data-x")).toBe("a");
-    state.set_ok("b");
-    expect(element.getAttribute("data-x")).toBe("b");
-    element.detach_state_from_attribute("data-x");
-    expect(state.amount()).toBe(0);
-    state.set_ok("c");
-    expect(element.getAttribute("data-x")).toBe("b");
-  });
-
-  it("attach_state_ROA_to_attribute_map maps values and skips none", () => {
-    const state = st.ok_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_attribute_map("data-x", state, (v) =>
-      v > 0 ? some(String(v * 2)) : none(),
-    );
-    expect(element.getAttribute("data-x")).toBe("2");
-    state.set_ok(0);
-    expect(element.getAttribute("data-x")).toBe("2");
-  });
-
-  it("attach_state_to_attribute uses map_err for errors", () => {
-    const state = st.from_w("a");
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_to_attribute("data-x", state, (e) =>
-      e.message === "skip" ? none() : some("error " + e.message),
-    );
-    expect(element.getAttribute("data-x")).toBe("a");
-    state.set_err(nice_err("bad"));
-    expect(element.getAttribute("data-x")).toBe("error bad");
-    state.set_err(nice_err("skip"));
-    expect(element.getAttribute("data-x")).toBe("error bad");
-  });
-
-  it("attach_state_to_attribute_map maps ok values and errors", () => {
-    const state = st.from_w(1);
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_to_attribute_map(
-      "data-x",
-      state,
-      () => some("err"),
-      (v) => some("v" + v),
-    );
-    expect(element.getAttribute("data-x")).toBe("v1");
-    state.set_err(nice_err("x"));
-    expect(element.getAttribute("data-x")).toBe("err");
-  });
-
-  it("attributes and properties with the same name do not replace each other", () => {
-    const prop_state = st.ok_w(1);
-    const attr_state = st.ok_w("a");
-    const element = document.body.appendChild(new ProbeElement());
-    element.attach_state_ROA_to_prop("label", attr_state);
-    element.attach_state_ROA_to_attribute("label", attr_state);
-    element.attach_state_ROA_to_prop("value", prop_state);
-    expect(attr_state.amount()).toBe(2);
-    element.detach_state_from_attribute("label");
-    expect(attr_state.amount()).toBe(1);
   });
 });
 

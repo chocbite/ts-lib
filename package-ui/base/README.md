@@ -114,4 +114,4 @@ const list = base_loop((name: string) => document.createTextNode(name), {
 
 ## Older ways
 
-Elements not converted to the element pattern yet still use `opts(...)` and the `attach_state_to_prop` and `attach_state_to_attribute` methods, which bind a state to a property or attribute. New elements take their inputs with `set`.
+Elements not converted to the element pattern yet still take their inputs with constructor options, or setters and getters. New elements take their inputs with `set`.

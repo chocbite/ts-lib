@@ -1,11 +1,9 @@
-import { ok, some, type NiceError, type Option } from "@chocbite/ts-lib/result";
+import { ok, type NiceError } from "@chocbite/ts-lib/result";
 import {
   state,
   type State,
   type StateInferSub,
   type StateOrVal,
-  type StateREA,
-  type StateROA,
   type StateSub,
 } from "@chocbite/ts-lib/state";
 import { AccessTypes } from "./access";
@@ -23,15 +21,6 @@ import {
   BaseIntersectObserver,
   type BaseIntersectObserverOptions,
 } from "./intersect_observer";
-
-// Helpers for opts
-type DataProps<T> = {
-  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type
-  [K in keyof T as T[K] extends Function ? never : K]: T[K];
-};
-type WithStateROA<T> = {
-  [K in keyof T]?: T[K] | StateROA<T[K]>;
-};
 
 /**Inputs every element has*/
 const BASE = {
@@ -90,7 +79,6 @@ export abstract class Base extends HTMLElement {
   #access?: AccessTypes;
 
   #props: Map<any, StateSub<any>> = new Map();
-  #attr: Map<string, StateSub<any>> = new Map();
 
   /**Runs when element is attached to document*/
   protected connectedCallback() {
@@ -114,17 +102,6 @@ export abstract class Base extends HTMLElement {
       this.#attached_int_observer.unobserve(this);
     else for (const [f, s] of this.#states) s.unsub(f);
     this.internal_set_visible(false);
-  }
-
-  /**Sets any attribute on the base element, to either an initial value or a state value
-   * Older style, new elements take their inputs with set and set_input, see PATTERN.md of ts-lib-ui*/
-  opts(opts: WithStateROA<DataProps<this>>): this {
-    for (const key in opts) {
-      const opt = opts[key] as this[typeof key] | StateROA<this[typeof key]>;
-      if (state.is.roa(opt)) this.attach_state_ROA_to_prop(key, opt);
-      else this.detach_state_from_prop(key)[key] = opt;
-    }
-    return this;
   }
 
   /**Applies the given options, options that are not given are left unchanged
@@ -186,11 +163,12 @@ export abstract class Base extends HTMLElement {
     }
   }
 
-  //       ______      _    _ _   _______ _____
-  //      |  ____/   | |  | | | |__   __/ ____|
-  //      | |__ /    | |  | | |    | | | (___
-  //      |  __/ /  | |  | | |    | |  ___   //      | | / ____ | |__| | |____| |  ____) |
-  //      |_|/_/    _____/|______|_| |_____/
+  //      ______     _    _ _   _______ _____
+  //     |  ____/\  | |  | | | |__   __/ ____|
+  //     | |__ /  \ | |  | | |    | | | (___
+  //     |  __/ /\ \| |  | | |    | |  \___ \
+  //     | | / ____ \ |__| | |____| |  ____) |
+  //     |_|/_/    \_\____/|______|_| |_____/
   /**Faults by key, made at the first fault, an element that never has one pays nothing*/
   #faults?: Map<symbol, NiceError>;
   #fault_icon?: Element;
@@ -374,185 +352,6 @@ export abstract class Base extends HTMLElement {
     if (pro) {
       this.detach_state(pro);
       this.#props.delete(symbol);
-    }
-    return this;
-  }
-
-  //       _____ _______    _______ ______   _____  _____   ____  _____
-  //      / ____|__   __|/\|__   __|  ____| |  __ \|  __ \ / __ \|  __ \
-  //     | (___    | |  /  \  | |  | |__    | |__) | |__) | |  | | |__) |
-  //      \___ \   | | / /\ \ | |  |  __|   |  ___/|  _  /| |  | |  ___/
-  //      ____) |  | |/ ____ \| |  | |____  | |    | | \ \| |__| | |
-  //     |_____/   |_/_/    \_\_|  |______| |_|    |_|  \_\\____/|_|
-  /**Attaches a state to a property, so that the property is updated when the state changes
-   * @param prop the property to attach the state to
-   * @param state the state to attach to the property*/
-  attach_state_ROA_to_prop<K extends keyof this>(
-    prop: K,
-    state: StateROA<this[K], any>,
-  ): this {
-    this.detach_state_from_prop(prop).#props.set(
-      prop,
-      this.attach_state(state, (val) => (this[prop] = val.value)),
-    );
-    return this;
-  }
-
-  /**Attaches a state to a property, so that the property is updated when the state changes
-   * @param prop the property to attach the state to
-   * @param state the state to attach to the property
-   * @param fallback the fallback value for the property when the state is not ok, if undefined the property is not updated when the state is not ok*/
-  attach_state_ROA_to_prop_map<K extends keyof this, T = this[K]>(
-    prop: K,
-    state: StateROA<T, any>,
-    map: (val: T) => Option<this[K]>,
-  ): this {
-    this.detach_state_from_prop(prop).#props.set(
-      prop,
-      this.attach_state(state, (val) => {
-        const o = map(val.value);
-        if (o.some) this[prop] = o.value;
-      }),
-    );
-    return this;
-  }
-
-  /**Attaches a state to a property, so that the property is updated when the state changes
-   * @param prop the property to attach the state to
-   * @param state the state to attach to the property
-   * @param map_err function called when state gives a ResultErr,*/
-  attach_state_to_prop<K extends keyof this>(
-    prop: K,
-    state: StateREA<this[K], any>,
-    map_err: (error: NiceError) => Option<this[K]>,
-  ): this {
-    this.detach_state_from_prop(prop).#props.set(
-      prop,
-      this.attach_state(state, (v) => {
-        const o = v.ok ? some(v.value) : map_err(v.error);
-        if (o.some) this[prop] = o.value;
-      }),
-    );
-    return this;
-  }
-  /**Attaches a state to a property, so that the property is updated when the state changes
-   * @param prop the property to attach the state to
-   * @param state the state to attach to the property
-   * @param map_err function called when state gives a ResultErr,
-   * @param map function called when state gives a ResultOk,*/
-  attach_state_to_prop_map<K extends keyof this, T = this[K]>(
-    prop: K,
-    state: StateREA<T, any>,
-    map_err: (error: NiceError) => Option<this[K]>,
-    map: (val: T) => Option<this[K]>,
-  ): this {
-    this.detach_state_from_prop(prop).#props.set(
-      prop,
-      this.attach_state(state, (v) => {
-        const o = v.ok ? map(v.value) : map_err(v.error);
-        if (o.some) this[prop] = o.value;
-      }),
-    );
-    return this;
-  }
-
-  /**Detaches the state from the property */
-  detach_state_from_prop<T extends keyof this>(prop: T): this {
-    const pro = this.#props.get(prop);
-    if (pro) {
-      this.detach_state(pro);
-      this.#props.delete(prop);
-    }
-    return this;
-  }
-
-  //       _____ _______    _______ ______         _______ _______ _____  _____ ____  _    _ _______ ______
-  //      / ____|__   __|/\|__   __|  ____|     /\|__   __|__   __|  __ \|_   _|  _ \| |  | |__   __|  ____|
-  //     | (___    | |  /  \  | |  | |__       /  \  | |     | |  | |__) | | | | |_) | |  | |  | |  | |__
-  //      \___ \   | | / /\ \ | |  |  __|     / /\ \ | |     | |  |  _  /  | | |  _ <| |  | |  | |  |  __|
-  //      ____) |  | |/ ____ \| |  | |____   / ____ \| |     | |  | | \ \ _| |_| |_) | |__| |  | |  | |____
-  //     |_____/   |_/_/    \_\_|  |______| /_/    \_\_|     |_|  |_|  \_\_____|____/ \____/   |_|  |______|
-  /**Attaches a state to an element attribute, so that the attribute is updated when the state changes
-   * @param qualified_name the qualified name of the attribute to attach the state to
-   * @param state the state to attach to the attribute*/
-  attach_state_ROA_to_attribute(
-    qualified_name: string,
-    state: StateROA<string, any>,
-  ): this {
-    this.detach_state_from_attribute(qualified_name).#attr.set(
-      qualified_name,
-      this.attach_state(state, (val) =>
-        this.setAttribute(qualified_name, val.value),
-      ),
-    );
-    return this;
-  }
-
-  /**Attaches a state to an element attribute, so that the attribute is updated when the state changes
-   * @param qualified_name the qualified name of the attribute to attach the state to
-   * @param state the state to attach to the attribute
-   * @param fallback the fallback value for the attribute when the state is not ok, if undefined the attribute is not updated when the state is not ok*/
-  attach_state_ROA_to_attribute_map<U>(
-    qualified_name: string,
-    state: StateROA<U, any>,
-    map: (val: U) => Option<string>,
-  ): this {
-    this.detach_state_from_attribute(qualified_name).#attr.set(
-      qualified_name,
-      this.attach_state(state, (val) => {
-        const o = map(val.value);
-        if (o.some) this.setAttribute(qualified_name, o.value);
-      }),
-    );
-    return this;
-  }
-
-  /**Attaches a state to an element attribute, so that the attribute is updated when the state changes
-   * @param qualified_name the qualified name of the attribute to attach the state to
-   * @param state the state to attach to the attribute
-   * @param map_err function called when state gives a ResultErr,*/
-  attach_state_to_attribute(
-    qualified_name: string,
-    state: StateREA<string, any>,
-    map_err: (error: NiceError) => Option<string>,
-  ): this {
-    this.detach_state_from_attribute(qualified_name).#attr.set(
-      qualified_name,
-      this.attach_state(state, (v) => {
-        const o = v.ok ? some(v.value) : map_err(v.error);
-        if (o.some) this.setAttribute(qualified_name, o.value);
-      }),
-    );
-    return this;
-  }
-
-  /**Attaches a state to an element attribute, so that the attribute is updated when the state changes
-   * @param qualified_name the qualified name of the attribute to attach the state to
-   * @param state the state to attach to the attribute
-   * @param map_err function called when state gives a ResultErr,
-   * @param map function called when state gives a ResultOk,*/
-  attach_state_to_attribute_map<U>(
-    qualified_name: string,
-    state: StateREA<U, any>,
-    map_err: (error: NiceError) => Option<string>,
-    map: (val: U) => Option<string>,
-  ): this {
-    this.detach_state_from_attribute(qualified_name).#attr.set(
-      qualified_name,
-      this.attach_state(state, (v) => {
-        const o = v.ok ? map(v.value) : map_err(v.error);
-        if (o.some) this.setAttribute(qualified_name, o.value);
-      }),
-    );
-    return this;
-  }
-
-  /**Detaches the state from the property */
-  detach_state_from_attribute(qualified_name: string): this {
-    const pro = this.#attr.get(qualified_name);
-    if (pro) {
-      this.detach_state(pro);
-      this.#attr.delete(qualified_name);
     }
     return this;
   }

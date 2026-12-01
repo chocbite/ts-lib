@@ -10,7 +10,7 @@ import {
   type InputOptions,
 } from "@chocbite/ts-lib-ui/base";
 import { array_from_length } from "@chocbite/ts-lib/common";
-import { NiceError, some } from "@chocbite/ts-lib/result";
+import { NiceError } from "@chocbite/ts-lib/result";
 import state, { type StateOrVal } from "@chocbite/ts-lib/state";
 import { box, controls, row, section } from "../../helpers";
 
@@ -70,9 +70,6 @@ const toggle_ticking = () => {
     set value(value: number) {
       this.textContent = "value " + value;
     }
-    set label(label: string) {
-      this.textContent = label;
-    }
   }
   define_element(DevCounter);
 
@@ -85,35 +82,32 @@ const toggle_ticking = () => {
   const counters = row(sec);
   const a = new DevCounter();
   const b = new DevCounter();
-  const c = new DevCounter();
+  //The key the second counter follows the state under, attaching under it again replaces the state
+  const VALUE = Symbol("value");
   a.attach_state(tick, (v) => (a.value = v.value));
-  b.opts({ value: tick });
-  c.attach_state_ROA_to_prop_map("label", tick, (v) =>
-    v % 2 ? some("odd " + v) : some("even " + v),
-  );
+  b.attach_state_to_symbol(VALUE, tick, (v) => (b.value = v.value));
   const holders = [
     box(counters, "attach_state"),
-    box(counters, "opts({ value: state })"),
-    box(counters, "attach_state_ROA_to_prop_map"),
+    box(counters, "attach_state_to_symbol"),
   ];
-  [a, b, c].forEach((e, i) => holders[i].appendChild(e));
+  [a, b].forEach((e, i) => holders[i].appendChild(e));
   const update = () =>
-    (status.textContent = `tick ${tick.ok()}, subscribers ${tick.amount()}, connected ${[a, b, c].filter((e) => e.is_connected).length} of 3`);
+    (status.textContent = `tick ${tick.ok()}, subscribers ${tick.amount()}, connected ${[a, b].filter((e) => e.is_connected).length} of 2`);
   status_updaters.push(update);
   update();
   controls(sec, {
     "+1": step,
     "Start / stop ticking": toggle_ticking,
     "Remove elements": () => {
-      [a, b, c].forEach((e) => e.remove());
+      [a, b].forEach((e) => e.remove());
       update_status();
     },
     "Insert elements": () => {
-      [a, b, c].forEach((e, i) => holders[i].appendChild(e));
+      [a, b].forEach((e, i) => holders[i].appendChild(e));
       update_status();
     },
     "Detach state from second": () => {
-      b.detach_state_from_prop("value");
+      b.detach_state_from_symbol(VALUE);
       update_status();
     },
   });
