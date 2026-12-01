@@ -23,7 +23,7 @@ import source from "./reorder.ts?raw";
 interface DragNode {
   name: string;
   /**Folders have children, files do not */
-  children?: StateROSW<DragNode[], Option<{}>, DragNode[]>;
+  children?: StateROSW<DragNode[], Option<{}>>;
 }
 
 const drag_file = (name: string): DragNode => ({ name });
@@ -47,7 +47,7 @@ const drag_tree = () =>
 /**Shows the names of the rows state as an indented tree under the list */
 function drag_show(
   parent: HTMLElement,
-  rows: StateROSW<DragNode[], Option<{}>, DragNode[]>,
+  rows: StateROSW<DragNode[], Option<{}>>,
 ) {
   const text = parent.appendChild(document.createElement("pre"));
   text.style.fontSize = "0.8rem";
@@ -63,7 +63,7 @@ function drag_show(
 }
 
 function drag_list(
-  rows: StateROSW<DragNode[], Option<{}>, DragNode[]> | DragNode[],
+  rows: StateROSW<DragNode[], Option<{}>> | DragNode[],
   options: {
     group?: ReturnType<typeof list.drag_group<DragNode>>;
     multi?: boolean;

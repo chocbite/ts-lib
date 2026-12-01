@@ -33,14 +33,14 @@ export type InputOptions<K extends Record<string, InputKey<any>>> = {
 };
 
 /**State part of an input type, never for plain values*/
-export type InputState<S> = Extract<S, State<any, any, any>>;
+export type InputState<S> = Extract<S, State<any, any>>;
 
 /**Value part of an input type*/
-export type InputValue<S> = Exclude<S, State<any, any, any>>;
+export type InputValue<S> = Exclude<S, State<any, any>>;
 
 /**Result an input gives, ok results when the input can not be an error*/
 export type InputResult<S> = [InputState<S>] extends [never]
   ? ResultOk<InputValue<S>>
-  : [InputState<S>] extends [StateROA<any, any, any>]
+  : [InputState<S>] extends [StateROA<any, any>]
     ? ResultOk<InputValue<S>>
     : StateResult<InputValue<S>>;

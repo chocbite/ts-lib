@@ -14,18 +14,18 @@ const DROPDOWN = {
   /**Icon shown while nothing is selected, undefined for none*/
   default_icon: input_key<StateOrVal<SVGFunc | undefined>>(),
 };
-export type FormDropDownOptions<RT> = FormSelectorOptions<RT> &
+export type FormDropDownOptions<T> = FormSelectorOptions<T> &
   InputOptions<typeof DROPDOWN>;
 export type FormDropDownCreateOptions<
-  RT,
+  T,
   ID extends string | undefined,
-> = FormDropDownOptions<RT> & FormValueCreateOptions<ID>;
+> = FormDropDownOptions<T> & FormValueCreateOptions<ID>;
 
 /**Dropdown box for selecting between multiple choices in a small space*/
 class FormDropdown<
-  RT,
+  T,
   ID extends string | undefined = string | undefined,
-> extends FormDropDownBase<RT, ID, RT> {
+> extends FormDropDownBase<T, ID, T> {
   static element_name() {
     return "dropdown";
   }
@@ -44,7 +44,7 @@ class FormDropdown<
     this._text.append(this.#default);
   }
 
-  set(options: FormDropDownOptions<RT>): this {
+  set(options: FormDropDownOptions<T>): this {
     super.set(options);
     this.set_input(DROPDOWN.default, options.default, (text) => {
       this.#default.nodeValue = text.ok ? text.value : text.error.nice;
@@ -101,7 +101,7 @@ class FormDropdown<
   }
 
   /**Called when Value is changed */
-  protected new_value(value: RT) {
+  protected new_value(value: T) {
     const index = this._index.get(value);
     if (index === undefined) {
       this.#clear();
@@ -125,9 +125,9 @@ define_element(FormDropdown);
 export type { FormDropdown };
 
 /**Creates a dropdown, choosing one of the selections in little space*/
-export function form_dropdown<RT, ID extends string | undefined = undefined>(
-  options: FormDropDownCreateOptions<RT, ID> = {},
-): FormDropdown<RT, ID> {
+export function form_dropdown<T, ID extends string | undefined = undefined>(
+  options: FormDropDownCreateOptions<T, ID> = {},
+): FormDropdown<T, ID> {
   //create can not carry the value type of a generic class, the options are checked by this function
-  return FormDropdown.create(options as never) as FormDropdown<RT, ID>;
+  return FormDropdown.create(options as never) as FormDropdown<T, ID>;
 }

@@ -38,13 +38,13 @@ export interface StateEnumRelated<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
 > extends StateRelatedBase {
   readonly [STATE_ENUM_RELATED_KEY]: true;
-  list: State<L, any, any>;
+  list: State<L, any>;
 }
 
 export interface StateEnumHelperOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
 > extends StateHelperBaseOptions {
-  list: State<L, any, any>;
+  list: State<L, any>;
 }
 
 export interface StateEnumHelper<
@@ -57,7 +57,7 @@ export interface StateEnumHelper<
 export interface StateEnumHelperSyncOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
 > extends StateEnumHelperOptions<L> {
-  list: StateRES<L, any, any>;
+  list: StateRES<L, any>;
 }
 
 /**An enum helper that also checks synchronously, what help gives when its list is a sync state*/
@@ -119,7 +119,7 @@ export class StateEnumHelperBase<
     return true;
   }
 
-  readonly list: State<L, any, any>;
+  readonly list: State<L, any>;
 
   constructor(options: StateEnumHelperOptions<L>) {
     super();
@@ -163,7 +163,7 @@ export interface StateEnumMultiRelated<
 > extends StateRelatedBase {
   readonly [STATE_ENUM_MULTI_RELATED_KEY]: true;
   /**The values that can be in the value*/
-  list: State<L, any, any>;
+  list: State<L, any>;
   /**Fewest values the value can have*/
   min?: State<number>;
   /**Most values the value can have*/
@@ -174,7 +174,7 @@ export interface StateEnumMultiHelperOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
 > extends StateHelperBaseOptions {
   /**The values that can be in the value*/
-  list: State<L, any, any>;
+  list: State<L, any>;
   /**Fewest values the value can have, not given none*/
   min?: State<number>;
   /**Most values the value can have, not given any number*/
@@ -185,7 +185,7 @@ export interface StateEnumMultiHelperOptions<
 export interface StateEnumMultiHelperSyncOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
 > extends StateEnumMultiHelperOptions<L> {
-  list: StateRES<L, any, any>;
+  list: StateRES<L, any>;
   min?: StateRES<number>;
   max?: StateRES<number>;
 }
@@ -299,7 +299,7 @@ export class StateEnumMultiHelperBase<
     return true;
   }
 
-  readonly list: State<L, any, any>;
+  readonly list: State<L, any>;
   readonly min?: State<number>;
   readonly max?: State<number>;
 

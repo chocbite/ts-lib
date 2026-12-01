@@ -389,7 +389,7 @@ export abstract class Base extends HTMLElement {
    * @param state the state to attach to the property*/
   attach_state_ROA_to_prop<K extends keyof this>(
     prop: K,
-    state: StateROA<this[K], any, any>,
+    state: StateROA<this[K], any>,
   ): this {
     this.detach_state_from_prop(prop).#props.set(
       prop,
@@ -404,7 +404,7 @@ export abstract class Base extends HTMLElement {
    * @param fallback the fallback value for the property when the state is not ok, if undefined the property is not updated when the state is not ok*/
   attach_state_ROA_to_prop_map<K extends keyof this, T = this[K]>(
     prop: K,
-    state: StateROA<T, any, any>,
+    state: StateROA<T, any>,
     map: (val: T) => Option<this[K]>,
   ): this {
     this.detach_state_from_prop(prop).#props.set(
@@ -423,7 +423,7 @@ export abstract class Base extends HTMLElement {
    * @param map_err function called when state gives a ResultErr,*/
   attach_state_to_prop<K extends keyof this>(
     prop: K,
-    state: StateREA<this[K], any, any>,
+    state: StateREA<this[K], any>,
     map_err: (error: NiceError) => Option<this[K]>,
   ): this {
     this.detach_state_from_prop(prop).#props.set(
@@ -442,7 +442,7 @@ export abstract class Base extends HTMLElement {
    * @param map function called when state gives a ResultOk,*/
   attach_state_to_prop_map<K extends keyof this, T = this[K]>(
     prop: K,
-    state: StateREA<T, any, any>,
+    state: StateREA<T, any>,
     map_err: (error: NiceError) => Option<this[K]>,
     map: (val: T) => Option<this[K]>,
   ): this {
@@ -477,7 +477,7 @@ export abstract class Base extends HTMLElement {
    * @param state the state to attach to the attribute*/
   attach_state_ROA_to_attribute(
     qualified_name: string,
-    state: StateROA<string, any, any>,
+    state: StateROA<string, any>,
   ): this {
     this.detach_state_from_attribute(qualified_name).#attr.set(
       qualified_name,
@@ -494,7 +494,7 @@ export abstract class Base extends HTMLElement {
    * @param fallback the fallback value for the attribute when the state is not ok, if undefined the attribute is not updated when the state is not ok*/
   attach_state_ROA_to_attribute_map<U>(
     qualified_name: string,
-    state: StateROA<U, any, any>,
+    state: StateROA<U, any>,
     map: (val: U) => Option<string>,
   ): this {
     this.detach_state_from_attribute(qualified_name).#attr.set(
@@ -513,7 +513,7 @@ export abstract class Base extends HTMLElement {
    * @param map_err function called when state gives a ResultErr,*/
   attach_state_to_attribute(
     qualified_name: string,
-    state: StateREA<string, any, any>,
+    state: StateREA<string, any>,
     map_err: (error: NiceError) => Option<string>,
   ): this {
     this.detach_state_from_attribute(qualified_name).#attr.set(
@@ -533,7 +533,7 @@ export abstract class Base extends HTMLElement {
    * @param map function called when state gives a ResultOk,*/
   attach_state_to_attribute_map<U>(
     qualified_name: string,
-    state: StateREA<U, any, any>,
+    state: StateREA<U, any>,
     map_err: (error: NiceError) => Option<string>,
     map: (val: U) => Option<string>,
   ): this {

@@ -12,12 +12,12 @@ import {
 import "./drop_down.scss";
 
 /**Base of the dropdowns, a field showing the value, which opens the popup of the document to pick from the selections
- * The value V is one of the selections of RT, or for a dropdown picking several, an array of them*/
+ * The value V is one of the selections of T, or for a dropdown picking several, an array of them*/
 export abstract class FormDropDownBase<
-  RT,
+  T,
   ID extends string | undefined,
   V,
-> extends FormSelectorBase<RT, ID, V> {
+> extends FormSelectorBase<T, ID, V> {
   static element_name() {
     return "@abstract@";
   }
@@ -25,11 +25,11 @@ export abstract class FormDropDownBase<
   /**True for a dropdown picking several, its popup has check boxes and stays open on a pick*/
   protected abstract readonly multi: boolean;
   /**Values of the selections, in their order*/
-  protected _values: RT[] = [];
+  protected _values: T[] = [];
   /**Text and icon of each selection, in their order*/
   protected _lines: FormDropDownSelection[] = [];
   /**Index of each value in the selections, the first one for a value given twice*/
-  protected _index: Map<RT, number> = new Map();
+  protected _index: Map<T, number> = new Map();
   /**Shows the value*/
   protected _text: HTMLDivElement = this.appendChild(
     document.createElement("div"),
@@ -92,7 +92,7 @@ export abstract class FormDropDownBase<
   }
 
   protected apply_selections(
-    selections: FormSelectorOption<RT>[] | undefined,
+    selections: FormSelectorOption<T>[] | undefined,
   ): void {
     this.open = false;
     this._values = [];

@@ -46,14 +46,14 @@ const item = (id: number, sub?: Item[]): Item => ({
 /**Selection state bound to each list made by create */
 const bound = new WeakMap<
   HTMLElement,
-  StateROSW<number[], Option<{}>, number[]>
+  StateROSW<number[], Option<{}>>
 >();
 
 function create(
   rows: Item[] | State<Item[]>,
   selection: Partial<ListSelectionOptions<Item, number>> = {},
   sub_rows = false,
-  selection_state: StateROSW<number[], Option<{}>, number[]> = state.ok_w<
+  selection_state: StateROSW<number[], Option<{}>> = state.ok_w<
     number[]
   >([]),
 ) {

@@ -12,9 +12,9 @@ import {
   type FormValueWriteOptions,
 } from "../base";
 
-export interface FormSelectorOption<RT> {
+export interface FormSelectorOption<T> {
   /**Value to set when option is selected */
-  value: RT;
+  value: T;
   /**Text for selection */
   text: string;
   /**Icon to display for option*/
@@ -31,34 +31,34 @@ const SELECTOR = {
 /**The list of an enum value state, followed while no selections are given*/
 /**Value of the list state of an enum value state*/
 type EnumList =
-  StateEnumRelated["list"] extends State<infer L, any, any> ? L : never;
+  StateEnumRelated["list"] extends State<infer L, any> ? L : never;
 const SELECTOR_RELATED = {
   list: input_key<StateOrVal<EnumList | null>>(),
 };
 
-/**Options of a selector with selections of RT, and a value V, which is one of them unless the selector picks several*/
-export interface FormSelectorOptions<RT, V = RT> extends FormValueWriteOptions<V> {
+/**Options of a selector with selections of T, and a value V, which is one of them unless the selector picks several*/
+export interface FormSelectorOptions<T, V = T> extends FormValueWriteOptions<V> {
   /**Choices of the selector, not given the choices of an enum value state are used, an error shows none*/
-  selections?: StateOrVal<FormSelections<RT>>;
+  selections?: StateOrVal<FormSelections<T>>;
 }
 export type FormSelectorCreateOptions<
-  RT,
+  T,
   ID extends string | undefined,
-  V = RT,
-> = FormSelectorOptions<RT, V> & FormValueCreateOptions<ID>;
+  V = T,
+> = FormSelectorOptions<T, V> & FormValueCreateOptions<ID>;
 
-/**Base for selectors, choosing a value from a list of selections of RT
+/**Base for selectors, choosing a value from a list of selections of T
  * The value V is one of them, or for a selector picking several, an array of them*/
 export abstract class FormSelectorBase<
-  RT,
+  T,
   ID extends string | undefined = string | undefined,
-  V = RT,
+  V = T,
 > extends FormValueWrite<V, ID> {
-  #selections = new FormSetting<FormSelections<RT>>((selections) =>
+  #selections = new FormSetting<FormSelections<T>>((selections) =>
     this.apply_selections(selections),
   );
 
-  set(options: FormSelectorOptions<RT, V>): this {
+  set(options: FormSelectorOptions<T, V>): this {
     super.set(options);
     this.set_input(SELECTOR.selections, options.selections, (selections) =>
       this.#selections.input(selections.ok ? selections.value : undefined),
@@ -68,7 +68,7 @@ export abstract class FormSelectorBase<
 
   /**Shows the selections that count now, undefined for none*/
   protected abstract apply_selections(
-    selections: FormSelections<RT> | undefined,
+    selections: FormSelections<T> | undefined,
   ): void;
 
   protected state_related(related: Partial<StateEnumRelated>): void {
@@ -77,7 +77,7 @@ export abstract class FormSelectorBase<
         list
           ? state.e.map(list, (key, val) => ({
               text: val.name,
-              value: key as RT,
+              value: key as T,
               icon: val.icon,
             }))
           : undefined,

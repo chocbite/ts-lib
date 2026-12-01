@@ -36,7 +36,7 @@ export class ListSelection<K> {
   /**Called when the state rejects a write, with the row the user acted on */
   on_error?: (row: ListSelectionRow | undefined, error: NiceError) => void;
   /**State user actions are written to, a read only state refuses them with an error */
-  target?: StateREA<K[], any, any>;
+  target?: StateREA<K[], any>;
 
   /**Element holding all rows of the list, sub rows included, in display order */
   #box: Element;

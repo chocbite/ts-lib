@@ -30,28 +30,28 @@ import { StateResult as SR, STATE_KEY, STATE_STRUCTURE_KEY } from "./types";
 export const state = {
   //Quick access states
   /**Creates an ok state with the given initial value */
-  ok<RT>(init: RT) {
+  ok<T>(init: T) {
     return ros(ok(init));
   },
   /**Creates an error state with the given initial error */
-  err<RT>(init: NiceError) {
-    return res(err(init) as SR<RT>);
+  err<T>(init: NiceError) {
+    return res(err(init) as SR<T>);
   },
   /**Creates an errorable state with the given initial value */
-  from<RT>(init: RT) {
-    return res(ok(init) as SR<RT>);
+  from<T>(init: T) {
+    return res(ok(init) as SR<T>);
   },
   /**Creates a writable ok state with the given initial value, it writes synchronously */
-  ok_w<RT>(init: RT) {
+  ok_w<T>(init: T) {
     return rosws(ok(init));
   },
   /**Creates a writable error state with the given initial error, it writes synchronously */
-  err_w<RT>(init: NiceError) {
-    return resws(err(init) as SR<RT>);
+  err_w<T>(init: NiceError) {
+    return resws(err(init) as SR<T>);
   },
   /**Creates a writable errorable state with the given initial value, it writes synchronously */
-  from_w<RT>(init: RT) {
-    return resws(ok(init) as SR<RT>);
+  from_w<T>(init: T) {
+    return resws(ok(init) as SR<T>);
   },
   //Local
   /**Creates a sync ok state from an initial result */

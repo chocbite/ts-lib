@@ -7,14 +7,14 @@ import { CREATE, input_key } from "./input";
 
 /**Inputs of the loop, loosely typed as the loop is generic in its values*/
 const LOOP = {
-  array: input_key<StateOrValREA<readonly any[], Option<{}>, any>>(),
+  array: input_key<StateOrValREA<readonly any[], Option<{}>>>(),
 };
 
 /**Options of a loop with values T*/
 export interface LoopOptions<T> extends BaseOptions {
   /**Values with a child node each, an array state reuses the nodes of the values its changes keep
    * An error keeps the nodes of the last values, the fault icon explains it*/
-  array?: StateOrValREA<readonly T[], Option<{}>, unknown>;
+  array?: StateOrValREA<readonly T[], Option<{}>>;
 }
 
 /**Options of a loop given at creation, they never change*/

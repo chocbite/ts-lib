@@ -6,7 +6,6 @@ import {
   NiceError,
   ok,
   result as result_util,
-  type Option,
   type Result,
   type ResultErr,
 } from "#result";
@@ -39,11 +38,10 @@ type FetchPrimitiveSpec =
   | FetchTypeString
   | `?${FetchTypeString}`
   | `${FetchTypeString}w`
-  | `?${FetchTypeString}w`
-  | FetchWriteOnlySpec;
+  | `?${FetchTypeString}w`;
 /**A member that is only written, the server does not send it.
- * The ? prefix makes it optional in a whole write of its container, its own state writes the type without undefined*/
-type FetchWriteOnlySpec = `${FetchTypeString}wo` | `?${FetchTypeString}wo`;
+ * Only with a default, ["?", "nwo", () => 0], its state reads the default until it is written*/
+type FetchWriteOnlySpec = `${FetchTypeString}wo`;
 /**A write only command without parameters, written whole as an empty object*/
 type FetchWriteOnlyCommand = readonly ["wo", Record<string, never>];
 type Parser = (input: unknown) => unknown;
@@ -81,14 +79,16 @@ export const FETCH_PARSE: unique symbol = Symbol("FETCH_PARSE");
 export type FetchSchema = FetchPrimitiveSpec | FetchSchemaContainer;
 
 /**An optional type string with a default, the default gives the type of the type string, one entry per type string.
- * A write only one can have options after the default*/
-type FetchDefaultedTypeString = {
-  [K in FetchPrimitiveSpec]: K extends FetchWriteOnlySpec
-    ?
+ * A write only member is one of these, it can have options after the default*/
+type FetchDefaultedTypeString =
+  | {
+      [K in FetchPrimitiveSpec]: readonly ["?", K, () => ResolveString<K>];
+    }[FetchPrimitiveSpec]
+  | {
+      [K in FetchWriteOnlySpec]:
         | readonly ["?", K, () => ResolveString<K>]
-        | readonly ["?", K, () => ResolveString<K>, FetchWriteOnlyOptions]
-    : readonly ["?", K, () => ResolveString<K>];
-}[FetchPrimitiveSpec];
+        | readonly ["?", K, () => ResolveString<K>, FetchWriteOnlyOptions];
+    }[FetchWriteOnlySpec];
 
 /**Every spec but a type string, a default of a container or parser is checked by make_fetch_parser, see FetchDefaultErrors*/
 type FetchSchemaContainer =
@@ -199,140 +199,108 @@ type OptionalKeys<S> = {
   [K in keyof S]-?: undefined extends ResolveSchema<S[K]> ? K : never;
 }[keyof S];
 
-/**Write type of a write only spec, never for any other spec*/
-type WriteOnlyType<S> = S extends `?${infer Rest}`
-  ? WriteOnlyType<Rest>
-  : S extends `${infer Type extends FetchTypeString}wo`
-    ? ResolveString<Type>
-    : S extends readonly ["?", infer Item, ...unknown[]]
-      ? WriteOnlyType<Item>
-      : never;
-/**True for a spec a whole write of its container writes: a writable or write only type string, a command,
- * or a record, fixed array, tuple or object with such members. A tuple only when every position is writable,
- * dynamic arrays, parsers and unions are left out*/
-type WholeWritable<S> =
+/**Value type of a write only member, ["?", "nwo", () => 0], never for any other spec*/
+type WriteOnlyType<S> = S extends `${infer Type extends FetchTypeString}wo`
+  ? ResolveString<Type>
+  : S extends readonly ["?", infer Item, ...unknown[]]
+    ? WriteOnlyType<Item>
+    : never;
+/**True for a received spec whose received members can all be written: a writable type string,
+ * or a record, fixed array, tuple or object of only such members, write only members are left out.
+ * A received container of it is written whole, dynamic arrays, parsers and unions are never*/
+type AllWritable<S> =
   IsWholeSchema<S> extends true
     ? false
     : S extends string
-      ? S extends `${string}w` | `${string}wo`
+      ? S extends `${string}w`
         ? true
         : false
-      : S extends readonly ["wo", ...unknown[]]
-        ? true
-        : S extends readonly ["?", infer Item, ...unknown[]]
-          ? WholeWritable<Item>
-          : S extends readonly [0, ...unknown[]]
-            ? false
-            : S extends readonly ["{}", infer Item]
-              ? WholeWritable<Item>
-              : S extends readonly [number, infer Item, ...unknown[]]
-                ? WholeWritable<Item>
-                : S extends readonly []
-                  ? false
-                  : S extends readonly string[]
-                    ? false extends { [K in keyof S]: WholeWritable<S[K]> }[number]
-                      ? false
-                      : true
-                    : S extends readonly unknown[] | Parser
-                      ? false
-                      : S extends object
-                        ? true extends { [K in keyof S]-?: WholeWritable<S[K]> }[keyof S]
-                          ? true
-                          : false
-                        : false;
-/**True for a spec with the ? prefix, a whole write can leave it out*/
-type IsOptionalSpec<S> = S extends `?${string}` | readonly ["?", ...unknown[]] ? true : false;
-/**Write type of a writable or write only type string, without the prefix*/
-type WholeLeafType<S extends string> = S extends `?${infer Rest}`
-  ? WholeLeafType<Rest>
-  : S extends `${infer Type}wo`
-    ? ResolveString<Type>
-    : S extends `${infer Type}w`
-      ? ResolveString<Type>
-      : never;
-/**Type of a whole write of a container, its members a whole write writes with their write types.
- * Every member is required, except one with the ? prefix*/
-type WholeWriteValue<S> =
+      : S extends readonly ["?", infer Item, ...unknown[]]
+        ? AllWritable<Item>
+        : S extends readonly [0, ...unknown[]]
+          ? false
+          : S extends readonly ["{}", infer Item]
+            ? AllWritable<Item>
+            : S extends readonly [number, infer Item, ...unknown[]]
+              ? AllWritable<Item>
+              : S extends readonly []
+                ? false
+                : S extends readonly string[]
+                  ? false extends { [K in keyof S]: AllWritable<S[K]> }[number]
+                    ? false
+                    : true
+                  : S extends readonly unknown[] | Parser
+                    ? false
+                    : S extends object
+                      ? [Exclude<keyof S, WriteOnlyKeys<S>>] extends [never]
+                        ? false
+                        : false extends {
+                              [K in Exclude<keyof S, WriteOnlyKeys<S>>]-?: AllWritable<S[K]>;
+                            }[Exclude<keyof S, WriteOnlyKeys<S>>]
+                          ? false
+                          : true
+                      : false;
+/**The value of a write only spec, what its state reads and is written with.
+ * A member reads its default, then what was written to it, a command reads an empty object*/
+type WriteOnlyValue<S> =
   IsWholeSchema<S> extends true
     ? unknown
-    : S extends string
-      ? WholeLeafType<S>
-      : S extends readonly ["wo", ...unknown[]]
-        ? Record<string, never>
-        : S extends readonly ["?", infer Item, ...unknown[]]
-          ? WholeWriteValue<Item>
-          : S extends readonly ["{}", infer Item]
-            ? Record<string, WholeWriteValue<Item>>
-            : S extends readonly [infer Count extends number, infer Item, ...unknown[]]
-              ? Repeat<WholeWriteValue<Item>, Count>
-              : S extends readonly unknown[]
-                ? {
-                    -readonly [K in keyof S]: IsOptionalSpec<S[K]> extends true
-                      ? WholeWriteValue<S[K]> | undefined
-                      : WholeWriteValue<S[K]>;
-                  }
-                : S extends object
-                  ? Prettify<
-                      {
-                        -readonly [K in keyof S as WholeWritable<S[K]> extends true
-                          ? IsOptionalSpec<S[K]> extends true
-                            ? never
-                            : K
-                          : never]: WholeWriteValue<S[K]>;
-                      } & {
-                        -readonly [K in keyof S as WholeWritable<S[K]> extends true
-                          ? IsOptionalSpec<S[K]> extends true
-                            ? K
-                            : never
-                          : never]?: WholeWriteValue<S[K]>;
-                      }
-                    >
-                  : never;
-/**The state of a whole write of a write only container, it reads undefined*/
-type WholeWrite<S> = {
-  readonly [FETCH_PARSE]: StateROSW<undefined, Option<{}>, WholeWriteValue<S>>;
+    : S extends readonly ["wo", ...unknown[]]
+      ? Record<string, never>
+      : S extends readonly ["?", infer Item, ...unknown[]]
+        ? Item extends string
+          ? WriteOnlyType<Item>
+          : WriteOnlyValue<Item>
+        : S extends readonly ["{}", infer Item]
+          ? Record<string, WriteOnlyValue<Item>>
+          : S extends readonly [infer Count extends number, infer Item, ...unknown[]]
+            ? Repeat<WriteOnlyValue<Item>, Count>
+            : S extends readonly unknown[] | Parser | string
+              ? never
+              : S extends object
+                ? Prettify<{ -readonly [K in keyof S]: WriteOnlyValue<S[K]> }>
+                : never;
+/**The state of a write only container, it reads the values of its members and writes them whole*/
+type WriteOnlyContainer<S> = {
+  readonly [FETCH_PARSE]: StateROSW<WriteOnlyValue<S>>;
 };
-/**True for a spec the server does not send, a write only type string,
- * or a fixed array, tuple, record or object of only write only members*/
+/**True for a spec the server does not send, a write only member or command,
+ * or a fixed array, record or object of only write only members*/
 type IsWriteOnly<S> =
   IsWholeSchema<S> extends true
     ? false
-    : S extends FetchWriteOnlySpec
+    : S extends readonly ["wo", ...unknown[]]
       ? true
-      : S extends readonly ["wo", ...unknown[]]
-        ? true
       : S extends readonly ["?", infer Item, ...unknown[]]
-        ? IsWriteOnly<Item>
+        ? Item extends FetchWriteOnlySpec
+          ? true
+          : IsWriteOnly<Item>
         : S extends readonly [0, ...unknown[]]
           ? false
           : S extends readonly ["{}", infer Item]
             ? IsWriteOnly<Item>
             : S extends readonly [number, infer Item, ...unknown[]]
               ? IsWriteOnly<Item>
-              : S extends readonly unknown[]
-                ? false extends IsWriteOnly<S[number]>
-                  ? false
-                  : true
-                : S extends string | Parser
-                  ? false
-                  : S extends object
-                    ? [keyof S] extends [never]
+              : S extends readonly unknown[] | string | Parser
+                ? false
+                : S extends object
+                  ? [keyof S] extends [never]
+                    ? false
+                    : false extends { [K in keyof S]-?: IsWriteOnly<S[K]> }[keyof S]
                       ? false
-                      : false extends { [K in keyof S]-?: IsWriteOnly<S[K]> }[keyof S]
-                        ? false
-                        : true
-                    : false;
+                      : true
+                  : false;
 /**Keys of write only members, the server does not send them so they are not in the value*/
 type WriteOnlyKeys<S> = {
   [K in keyof S]-?: IsWriteOnly<S[K]> extends true ? K : never;
 }[keyof S];
-/**A container with the state of its whole value under FETCH_PARSE, for a write only container the state of a whole write*/
+/**A container with the state of its whole value under FETCH_PARSE, a write only container one of the values of its members*/
 type WithFetchState<S, Value, T> =
-  IsWriteOnly<S> extends true ? WholeWrite<S> & T : ContainerState<S, Value> & T;
-/**The state of the whole value of a received container, it writes the container whole when it has members a whole write writes*/
+  IsWriteOnly<S> extends true ? WriteOnlyContainer<S> & T : ContainerState<S, Value> & T;
+/**The state of the whole value of a received container, it writes the container whole when all its received members can be written*/
 type ContainerState<S, Value> =
-  WholeWritable<S> extends true
-    ? { readonly [FETCH_PARSE]: StateREAW<Value, Option<{}>, WholeWriteValue<S>> }
+  AllWritable<S> extends true
+    ? { readonly [FETCH_PARSE]: StateREAW<Value> }
     : FetchContainer<Value>;
 
 /**Value type of an object schema, keys that may be missing are optional.
@@ -361,8 +329,10 @@ type FetchContainer<
   Value,
   State extends StateREA<Value> = StateREA<Value>,
 > = { readonly [FETCH_PARSE]: State };
+/**A spec giving a single state, a type string, also optional, with a default, or write only*/
+type LeafSpec = string | readonly ["?", string, ...unknown[]];
 //Primitive items are wrapped, their state is under FETCH_PARSE
-type FetchArrayItem<S, Value> = S extends string
+type FetchArrayItem<S, Value> = S extends LeafSpec
   ? { readonly [FETCH_PARSE]: FetchNode<S, Value> }
   : FetchNode<S, Value>;
 type FetchDynamicArrayItem<S, Value> = S extends string
@@ -376,33 +346,32 @@ type FetchRepeat<
 type FetchNode<S, Value> = IsWholeSchema<S> extends true
   ? StateREA<Value>
   : FetchNodeEach<S, Value>;
-type FetchNodeEach<S, Value> = S extends FetchWriteOnlySpec
-  ? StateROSW<undefined, Option<{}>, WriteOnlyType<S>>
-  : S extends readonly ["?", FetchWriteOnlySpec, () => unknown, ...unknown[]]
-    ? StateROSW<WriteOnlyType<S>, Option<{}>, WriteOnlyType<S>>
+/**A dynamic array, a state of the array of item nodes, index access, and the state of its plain value under FETCH_PARSE,
+ * which writes the array whole for a write "all" array*/
+type FetchDynamicArray<Item, Value, Whole> = StateREA<
+  FetchDynamicArrayItem<Item, ArrayItem<Value>>[]
+> & {
+  readonly [index: number]: FetchDynamicArrayItem<Item, ArrayItem<Value>>;
+  readonly [FETCH_PARSE]: Whole;
+};
+type FetchNodeEach<S, Value> = S extends readonly [
+  "?",
+  FetchWriteOnlySpec,
+  () => unknown,
+  ...unknown[],
+]
+  ? StateROSW<WriteOnlyType<S>>
   : S extends readonly ["wo", ...unknown[]]
-    ? WholeWrite<S>
+    ? WriteOnlyContainer<S>
   : S extends string
   ? Writable<S> extends true
-    ? StateREAW<Value, Option<{}>, Value>
-    : StateREA<Value, Option<{}>, Value>
+    ? StateREAW<Value>
+    : StateREA<Value>
   : S extends readonly [0, infer Item, { readonly write: "all" }]
-    ? StateREAW<
-        FetchDynamicArrayItem<Item, ArrayItem<Value>>[],
-        Option<{}>,
-        Value
-      > & {
-        readonly [index: number]: FetchDynamicArrayItem<Item, ArrayItem<Value>>;
-      }
-    : S extends readonly [0, infer Item, ArrayWriteEncoder | FetchArrayOptions]
-    ? StateREA<FetchDynamicArrayItem<Item, ArrayItem<Value>>[]> & {
-        readonly [index: number]: FetchDynamicArrayItem<Item, ArrayItem<Value>>;
-      }
-    : S extends readonly [0, infer Item]
-      ? StateREA<FetchDynamicArrayItem<Item, ArrayItem<Value>>[]> & {
-          readonly [index: number]: FetchDynamicArrayItem<Item, ArrayItem<Value>>;
-        }
-      : S extends readonly ["?", infer Item, () => unknown]
+    ? FetchDynamicArray<Item, Value, StateREAW<Value>>
+    : S extends readonly [0, infer Item, ...unknown[]]
+      ? FetchDynamicArray<Item, Value, StateREA<Value>>
+      : S extends readonly ["?", infer Item, () => unknown, ...unknown[]]
         ? FetchNode<Item, Value>
         : S extends readonly ["?", infer Item]
           ? FetchNode<Item, Value>
@@ -433,7 +402,9 @@ type ValueForKey<T, K> = T extends unknown
     : undefined
   : never;
 
-export type FetchParsed<S extends FetchSchema> = ContainerState<S, ResolveSchema<S>> &
+export type FetchParsed<S extends FetchSchema> = (IsWriteOnly<S> extends true
+  ? WriteOnlyContainer<S>
+  : ContainerState<S, ResolveSchema<S>>) &
   (S extends readonly ["{}", infer Item]
     ? {
         readonly [key: string]: FetchNode<Item, RecordItem<ResolveSchema<S>>>;
@@ -605,16 +576,17 @@ function array_options(
   return { write: write ?? "single", encode, key, start };
 }
 
-/**True for a spec the server does not send, a write only type string, "nwo" or ["?", "nwo", ...],
- * or a fixed array, tuple, record or object of only write only members*/
+/**True for a spec the server does not send, a write only member ["?", "nwo", () => 0], a command,
+ * or a fixed array, record or object of only write only members. A type string ending in wo counts, so it gets the error for its missing default*/
 function is_write_only(schema: unknown): boolean {
   if (typeof schema === "string") return schema.endsWith("wo");
   if (Array.isArray(schema)) {
     if (schema[0] === "wo") return true;
     if (schema[0] === "?") return is_write_only(schema[1]);
-    if (schema[0] === 0) return false;
-    if (schema[0] === "{}" || typeof schema[0] === "number") return is_write_only(schema[1]);
-    return schema.length > 0 && schema.every(is_write_only);
+    if (schema[0] === "{}" || (typeof schema[0] === "number" && schema[0] !== 0))
+      return is_write_only(schema[1]);
+    //Dynamic arrays, tuples and unions are received, a write only member in them throws, see check_write_only
+    return false;
   }
   if (schema && typeof schema === "object") {
     const members = Object.values(schema);
@@ -623,30 +595,87 @@ function is_write_only(schema: unknown): boolean {
   return false;
 }
 
-/**A write only state, "nwo" or ["?", "nwo", ...], not a container of them*/
+/**A write only member, ["?", "nwo", () => 0], not a container of them*/
 function is_write_only_leaf(schema: unknown): boolean {
-  if (typeof schema === "string") return schema.endsWith("wo");
   return Array.isArray(schema) && schema[0] === "?" && typeof schema[1] === "string" && schema[1].endsWith("wo");
 }
 
-/**True for a spec a whole write of its container writes: a writable or write only type string, a command,
- * or a record, fixed array, tuple or object with such members. A tuple only when every position is writable,
- * dynamic arrays, parsers and unions are left out. A container is written whole when it is one*/
-function is_whole_writable(schema: unknown): boolean {
-  if (typeof schema === "string") return schema.endsWith("w") || schema.endsWith("wo");
+/**A spec giving a single state, a type string, also optional, with a default, or write only, a fixed array wraps such items*/
+function is_leaf(schema: unknown): boolean {
+  return typeof schema === "string" || (Array.isArray(schema) && schema[0] === "?" && typeof schema[1] === "string");
+}
+
+/**True for a received spec whose received members can all be written: a writable type string,
+ * or a record, fixed array, tuple or object of only such members, write only members are left out.
+ * A received container of it is written whole, dynamic arrays, parsers and unions are never*/
+function is_all_writable(schema: unknown): boolean {
+  if (typeof schema === "string") return schema.endsWith("w");
   if (Array.isArray(schema)) {
-    if (schema[0] === "wo") return true;
-    if (schema[0] === "?") return is_whole_writable(schema[1]);
-    if (schema[0] === 0) return false;
-    if (schema[0] === "{}" || typeof schema[0] === "number") return is_whole_writable(schema[1]);
+    if (schema[0] === "?") return is_all_writable(schema[1]);
+    if (schema[0] === 0 || schema[0] === "wo") return false;
+    if (schema[0] === "{}" || typeof schema[0] === "number") return is_all_writable(schema[1]);
     return (
       schema.length > 0 &&
-      schema.every((entry) => typeof entry === "string" && is_whole_writable(entry))
+      schema.every((entry) => typeof entry === "string" && is_all_writable(entry))
     );
   }
   //A parser is a function, it is not an object
-  if (schema && typeof schema === "object") return Object.values(schema).some(is_whole_writable);
+  if (schema && typeof schema === "object") {
+    const received = Object.values(schema).filter((value) => !is_write_only(value));
+    return received.length > 0 && received.every(is_all_writable);
+  }
   return false;
+}
+
+/**What a write only spec reads before it is written: the defaults of its members, an empty object for a command or record*/
+function write_only_default(schema: unknown): unknown {
+  if (Array.isArray(schema)) {
+    if (schema[0] === "wo" || schema[0] === "{}") return {};
+    if (schema[0] === "?")
+      return typeof schema[1] === "string"
+        ? (schema[2] as () => unknown)()
+        : write_only_default(schema[1]);
+    if (typeof schema[0] === "number")
+      return Array.from({ length: schema[0] }, () => write_only_default(schema[1]));
+  }
+  if (schema && typeof schema === "object")
+    return Object.fromEntries(
+      Object.entries(schema).map(([key, value]) => [key, write_only_default(value)]),
+    );
+  return undefined;
+}
+
+/**Throws for a write only member without a default, its state reads the default until it is written,
+ * and for a ? in its type string, a member with a default is never missing*/
+function check_write_only_defaults(schema: unknown): void {
+  if (typeof schema === "string") {
+    if (schema.endsWith("wo"))
+      throw new Error(
+        `The write only member "${schema}" needs a default, like ["?", "${schema.replace(/^\?/, "")}", () => value], its state reads it until it is written`,
+      );
+    return;
+  }
+  if (Array.isArray(schema)) {
+    //A command, its form is checked by check_write_only_commands
+    if (schema[0] === "wo") return;
+    if (schema[0] === "?" && typeof schema[1] === "string") {
+      const spec = schema[1];
+      if (!spec.endsWith("wo")) return;
+      if (spec.startsWith("?"))
+        throw new Error(
+          `The write only member ${JSON.stringify(schema)} has a default, so it is never missing, write its type string without ?`,
+        );
+      if (typeof schema[2] !== "function")
+        throw new Error(
+          `The write only member ${JSON.stringify(schema)} needs a default, like ["?", "${spec}", () => value], its state reads it until it is written`,
+        );
+      return;
+    }
+    for (const entry of schema) check_write_only_defaults(entry);
+    return;
+  }
+  if (schema && typeof schema === "object")
+    for (const value of Object.values(schema)) check_write_only_defaults(value);
 }
 
 /**Throws for a write only member where it can not be. It must be a member of an object, or inside a write only container,
@@ -662,7 +691,7 @@ function check_write_only(
     const shown = JSON.stringify(schema);
     if (!in_object)
       throw new Error(
-        `The write only member ${shown} must be a member of an object, or in a fixed array, tuple, record or object of only write only members`,
+        `The write only member ${shown} must be a member of an object, or in a fixed array, record or object of only write only members`,
       );
     if (in_all)
       throw new Error(`The write only member ${shown} can not be inside a write "all" array`);
@@ -673,7 +702,7 @@ function check_write_only(
     //A write only string here is in a received list
     if (schema.endsWith("wo"))
       throw new Error(
-        `The write only member "${schema}" must be a member of an object, or in a fixed array, tuple, record or object of only write only members`,
+        `The write only member "${schema}" must be a member of an object, or in a fixed array, record or object of only write only members`,
       );
     return;
   }
@@ -981,6 +1010,7 @@ export function make_fetch_parser<const S extends FetchSchema>(
   schema: S & CheckDefaults<S, FetchDefaultErrors<S>>,
   options?: FetchParserOptions,
 ): FetchParsed<S> {
+  check_write_only_defaults(schema);
   check_write_only(schema, false, false, true);
   if (has_writable(schema) && !options?.write) {
     throw new Error(
@@ -1164,7 +1194,7 @@ export function make_fetch_parser<const S extends FetchSchema>(
     return Array.isArray(current) ? current : undefined;
   };
 
-  const root = state.r.reaw.from<unknown, any, unknown>(
+  const root = state.r.reaw.from<unknown, any>(
     //While polling, the value is valid and only reads before the first answer get here, they wait for it
     (owner) => {
       if (polling) read_waits = true;
@@ -1194,7 +1224,7 @@ export function make_fetch_parser<const S extends FetchSchema>(
     //Polling keeps the value current, so it is valid while subscribed, errors included until the next poll.
     //The own timeout of the state is later than the one of the request, so a read gets the TIMED_OUT of the request
     { validity: true, timeout: timeout + 1000 },
-  ) as StateREAW<ResolveSchema<S>, any, unknown>;
+  ) as StateREAW<unknown, any>;
 
   /**Builds the payload for writing value at path.
    * Inside a write "all" array the whole array at all_path is sent, with value set in a copy of the last received array,
@@ -1279,7 +1309,7 @@ export function make_fetch_parser<const S extends FetchSchema>(
     transform: (result: StateResult<unknown>) => StateResult<unknown>,
     to_payload: (value: unknown) => unknown,
   ) =>
-    (root as StateREAW<unknown, any, unknown>).proxy_w(transform, {
+    root.proxy_w(transform, {
       write: (value: unknown, source) => source.write(to_payload(value)),
       check: (value, source) =>
         source.check(to_payload(value)).then((checked) => checked.map(() => value)),
@@ -1287,45 +1317,55 @@ export function make_fetch_parser<const S extends FetchSchema>(
         source.limit(to_payload(value)).then((limited) => limited.map(() => value)),
     });
 
-  /**State of a write only member, a local state, so reading it never fetches.
-   * A write is sent like the write of a writable member and is read at once.
-   * When the last write finishes the state reads the last value written successfully, or with reset the default.
-   * Without a default it always reads undefined*/
-  const write_only = (
-    path: readonly PathPart[],
-    encoder: ArrayWriteEncoder<unknown> | undefined,
-    type_chars: string,
-    default_value?: () => unknown,
+  /**State of what is only written, a write only member or container, a local state, so reading it never fetches.
+   * It reads initial, a written value is sent as the payload made from it and is read at once.
+   * When the last write finishes the state reads the last value written successfully, or with reset initial again*/
+  const written_state = (
+    initial: unknown,
+    to_payload: (value: unknown) => unknown,
     reset = false,
   ) => {
-    let kept = default_value?.();
-    //Nothing parses the default of a write only member, the types check it, plain javascript and any get past them
-    if (default_value) check_write_only_default(path, kept, type_chars);
+    let kept = initial;
     //Only the last write decides what is read when it finishes
     let last_write = 0;
-    return state.rosw<unknown, unknown>(ok(kept), (value, owner) => {
+    return state.rosw<unknown>(ok(initial), (value, owner) => {
       const write = ++last_write;
-      if (default_value) owner.set_ok(value);
-      return root.write(payload_for(path, value, encoder)).then((result) => {
+      owner.set_ok(value);
+      return root.write(to_payload(value)).then((result) => {
         if (result.ok && !reset) kept = value;
-        if (default_value && write === last_write)
-          owner.set_ok(reset ? default_value() : kept);
+        if (write === last_write) owner.set_ok(reset ? initial : kept);
         return result;
       });
     });
   };
 
+  /**State of a write only member, ["?", "nwo", () => 0], it reads its default until it is written, see written_state*/
+  const write_only = (
+    path: readonly PathPart[],
+    encoder: ArrayWriteEncoder<unknown> | undefined,
+    type_chars: string,
+    default_value: () => unknown,
+    reset = false,
+  ) => {
+    const initial = default_value();
+    //Nothing parses the default of a write only member, the types check it, plain javascript and any get past them
+    check_write_only_default(path, initial, type_chars);
+    return written_state(initial, (value) => payload_for(path, value, encoder), reset);
+  };
+
   /**The writes of the members of a container written whole, the written value walked with the schema of the container.
-   * Only the members a whole write writes are written, see is_whole_writable, read only ones and dynamic arrays are not.
-   * A member the value leaves out is not written, a command, ["wo", {}], is written as an empty object*/
+   * A received container writes its received members, which can all be written, a write only container its write only members.
+   * A member the value leaves out is not written, a command, ["wo", {}], is written as an empty object
+   * @param received the container is received, its write only members are not part of its value and are not written*/
   const member_writes = (
     spec: unknown,
     spec_path: PathPart[],
     value: unknown,
     writes: [PathPart[], unknown][],
+    received: boolean,
   ): void => {
-    if (value === undefined || !is_whole_writable(spec)) return;
-    if (typeof spec === "string") {
+    if (value === undefined || (received && is_write_only(spec))) return;
+    if (is_leaf(spec)) {
       writes.push([spec_path, value]);
       return;
     }
@@ -1334,41 +1374,43 @@ export function make_fetch_parser<const S extends FetchSchema>(
       return;
     }
     if (Array.isArray(spec) && spec[0] === "?")
-      return member_writes(spec[1], spec_path, value, writes);
+      return member_writes(spec[1], spec_path, value, writes, received);
     if (value === null || typeof value !== "object" || !spec || typeof spec !== "object") return;
     const values = value as Record<string | number, unknown>;
     if (!Array.isArray(spec)) {
       for (const [key, child] of Object.entries(spec))
-        member_writes(child, [...spec_path, key], values[key], writes);
+        member_writes(child, [...spec_path, key], values[key], writes, received);
       return;
     }
     if (spec[0] === "{}") {
       for (const key of Object.keys(values))
-        member_writes(spec[1], [...spec_path, key], values[key], writes);
+        member_writes(spec[1], [...spec_path, key], values[key], writes, received);
       return;
     }
     if (typeof spec[0] === "number") {
       const start = (spec[2] as FetchFixedArrayOptions | undefined)?.start ?? array_start;
       for (let index = 0; index < spec[0]; index++)
-        member_writes(spec[1], [...spec_path, new Position(index, start)], values[index], writes);
+        member_writes(spec[1], [...spec_path, new Position(index, start)], values[index], writes, received);
       return;
     }
     spec.forEach((entry, index) =>
-      member_writes(entry, [...spec_path, new Position(index, array_start)], values[index], writes),
+      member_writes(entry, [...spec_path, new Position(index, array_start)], values[index], writes, received),
     );
   };
 
   /**Payload of a whole write of a container, the container as an empty object at its path with the member writes merged in.
    * Built from the payloads of the members, so keyed items, array_start and start are found like for a member write.
-   * In a write "all" array the members are set in the array, which is sent whole like for a member write*/
+   * In a write "all" array the members are set in the array, which is sent whole like for a member write
+   * @param received see member_writes*/
   const whole_payload = (
     spec: unknown,
     path: readonly PathPart[],
     value: unknown,
+    received: boolean,
     all_path?: readonly PathPart[],
   ): unknown => {
     const writes: [PathPart[], unknown][] = [];
-    member_writes(spec, [...path], value, writes);
+    member_writes(spec, [...path], value, writes, received);
     if (all_path) {
       const concrete = concrete_path(path);
       if (concrete instanceof UnsentWrite) return concrete;
@@ -1393,12 +1435,10 @@ export function make_fetch_parser<const S extends FetchSchema>(
     return new Outgoing(payload, container.path, true);
   };
 
-  /**State of a whole write of a write only container, a local state, so reading it never fetches, it always reads undefined.
+  /**State of a write only container, it reads the defaults of its members until it is written whole, see written_state.
    * A write sends the members written as one payload, the container as an empty object when none are*/
-  const whole_write = (spec: unknown, path: readonly PathPart[]) =>
-    state.rosw<undefined, unknown>(ok(undefined), (value) =>
-      root.write(whole_payload(spec, path, value)),
-    );
+  const write_only_container = (spec: unknown, path: readonly PathPart[]) =>
+    written_state(write_only_default(spec), (value) => whole_payload(spec, path, value, false));
 
   /**Builds the states for a part of the schema.
    * @param optional_at index in the path of the outermost optional member, a member missing from there on reads as undefined*/
@@ -1409,30 +1449,28 @@ export function make_fetch_parser<const S extends FetchSchema>(
     all_path?: PathPart[],
     optional_at?: number,
   ): unknown => {
-    /**Gives a container the state of its whole value, a write only container the state of a whole write, the server does not send it.
-     * The state of a received container with members a whole write writes also writes it whole, so does the one of the root*/
+    /**Gives a container the state of its whole value, a write only container the state of its members, the server does not send it.
+     * The state of a received container whose received members can all be written also writes it whole, so does the one of the root*/
     const whole_value = (container: object) => {
       const transform = (result: StateResult<unknown>) => at_path(result, path, optional_at);
       set_fetch_state(
         container,
-        is_write_only(part_schema) && path.length > 0
-          ? whole_write(part_schema, path)
-          : is_whole_writable(part_schema)
-            ? writable(transform, (value) => whole_payload(part_schema, path, value, all_path))
+        is_write_only(part_schema)
+          ? write_only_container(part_schema, path)
+          : is_all_writable(part_schema)
+            ? writable(transform, (value) => whole_payload(part_schema, path, value, true, all_path))
             : root.proxy(transform),
       );
     };
 
     if (is_write_only_leaf(part_schema)) {
-      if (typeof part_schema === "string")
-        return write_only(path, encoder, part_schema.slice(0, -2).replace(/^\?/, ""));
       const [, spec, default_value, write_options] = part_schema as [
         "?",
         string,
-        (() => unknown)?,
+        () => unknown,
         FetchWriteOnlyOptions?,
       ];
-      return write_only(path, encoder, spec.slice(0, -2).replace(/^\?/, ""), default_value, write_options?.reset);
+      return write_only(path, encoder, spec.slice(0, -2), default_value, write_options?.reset);
     }
 
     //A command without parameters, only the state of its whole write
@@ -1470,7 +1508,7 @@ export function make_fetch_parser<const S extends FetchSchema>(
       array_encoder?: ArrayWriteEncoder<unknown>,
     ): unknown => {
       const item = node(item_schema, item_path, array_encoder, all_path, optional_at);
-      if (typeof item_schema !== "string") return item;
+      if (!is_leaf(item_schema)) return item;
       const container = {};
       set_fetch_state(container, item as StateREA<unknown>);
       return container;
@@ -1573,9 +1611,12 @@ export function make_fetch_parser<const S extends FetchSchema>(
         (current_items as StateArrayRead<unknown>)[STATE_ARRAY_READ_KEY] = changes;
         return ok(current_items);
       };
-      //A write "all" array takes plain item values or a state array write instruction applied to the last received array
-      const array_state = own_all
-        ? writable(transform, (values) => {
+      //The state of the plain array, a write "all" array writes it whole with plain item values or a state array write instruction applied to the last received array
+      const plain = (result: StateResult<unknown>) => at_path(result, path, optional_at);
+      let whole: unknown;
+      const whole_state = () =>
+        (whole ??= own_all
+        ? writable(plain, (values) => {
             if (!state.a.is_write(values))
               return payload_for(path, values, undefined, item_all_path);
             //Keyed items in the path are found in the last received value
@@ -1596,9 +1637,10 @@ export function make_fetch_parser<const S extends FetchSchema>(
             const [applied] = state.a.write_apply(values, [...(base.value as unknown[])]);
             return payload_for(path, applied, undefined, item_all_path);
           })
-        : root.proxy(transform);
-      return new Proxy(array_state, {
+        : root.proxy(plain));
+      return new Proxy(root.proxy(transform), {
         get(target, property) {
+          if (property === FETCH_PARSE) return whole_state();
           if (typeof property !== "string" || !/^\d+$/.test(property)) {
             const member: unknown = Reflect.get(target, property, target);
             return typeof member === "function"
@@ -1677,7 +1719,8 @@ export function make_fetch_parser<const S extends FetchSchema>(
   };
 
   const result = node(schema, []) as object;
-  //The root itself is the state of the whole response, unless it was given one that writes it whole
-  if (!is_whole_writable(schema) || !Object.hasOwn(result, FETCH_PARSE)) set_fetch_state(result, root);
+  //The state of the whole response is the root itself, read only, unless all of it is written whole or it is only written
+  if (!Object.hasOwn(result, FETCH_PARSE) || (!is_all_writable(schema) && !is_write_only(schema)))
+    set_fetch_state(result, (root as unknown as { read_only: StateREA<unknown> }).read_only);
   return result as unknown as FetchParsed<S>;
 }

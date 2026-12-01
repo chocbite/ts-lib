@@ -22,6 +22,7 @@ import {
   type StateBase as Base,
   type StateStructureSub,
   type StateSub,
+  type StateWriteOf,
 } from "./types";
 
 /**How the transform of a proxy reads the state.
@@ -31,7 +32,7 @@ import {
 export type StateProxyMode = "result" | "map" | "ok";
 /**Makes the proxies of the proxy methods, writable: writes go to the state, through write when given, see StateProxyWrite*/
 type ProxyMaker = (
-  state: Base<any, any, any>,
+  state: Base<any, any>,
   mode: StateProxyMode,
   transform: (value: any) => any,
   writable: boolean,
@@ -88,7 +89,7 @@ export type StateDerivedSub = ((value: any) => void) & {
 
 /**Makes the states of the nested method, see nested in types.ts*/
 type NestedMaker = (
-  state: Base<any, any, any>,
+  state: Base<any, any>,
   select: (value: any) => unknown,
   error?: NiceError,
 ) => unknown;
@@ -117,9 +118,8 @@ export function gate_closed_sync(gate: State<boolean> | undefined): SR<never> | 
 
 export abstract class StateBase<
   RRT extends SR<any>,
-  WT,
   REL extends Option<StateRelated>,
-> implements Base<RRT, REL, WT> {
+> implements Base<RRT, REL> {
   get [STATE_KEY](): true {
     return true;
   }
@@ -225,9 +225,9 @@ export abstract class StateBase<
 
   //#Writer Context
   abstract readonly writable: boolean;
-  write?(value: WT): PromiseLike<SR<void>>;
-  abstract limit(value: WT): PromiseLike<SR<WT>>;
-  abstract check(value: WT): PromiseLike<SR<WT>>;
+  write?(value: StateWriteOf<RRT>): PromiseLike<SR<void>>;
+  abstract limit(value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>>;
+  abstract check(value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>>;
 
   /**Is state guarenteed to write synchronously, local states made for it override this*/
   get wsync(): boolean {
@@ -261,9 +261,9 @@ export abstract class StateBase<
     return gate_closed_sync(this.#write_enabled);
   }
 
-  #read_only?: StateReadOnly<RRT, WT, REL>;
+  #read_only?: StateReadOnly<RRT, REL>;
   /**Returns the read only view of this state, created on first use*/
-  protected read_only_view(): StateReadOnly<RRT, WT, REL> {
+  protected read_only_view(): StateReadOnly<RRT, REL> {
     return (this.#read_only ??= new StateReadOnly(this));
   }
 
@@ -349,11 +349,10 @@ export abstract class StateBase<
  * Subscribers are added to the state itself, so the view keeps no state of its own*/
 export class StateReadOnly<
   RRT extends SR<any>,
-  WT,
   REL extends Option<StateRelated>,
-> implements Base<RRT, REL, WT> {
-  readonly #state: StateBase<RRT, WT, REL>;
-  constructor(state: StateBase<RRT, WT, REL>) {
+> implements Base<RRT, REL> {
+  readonly #state: StateBase<RRT, REL>;
+  constructor(state: StateBase<RRT, REL>) {
     this.#state = state;
   }
 
@@ -432,16 +431,16 @@ export class StateReadOnly<
   get write_enabled(): State<boolean> {
     return STATE_WRITE_DISABLED;
   }
-  limit(_value: WT): PromiseLike<SR<WT>> {
+  limit(_value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>> {
     return sync_resolve(not_writable());
   }
-  check(_value: WT): PromiseLike<SR<WT>> {
+  check(_value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>> {
     return sync_resolve(not_writable());
   }
 }
 
 /**State that is always false, the write gate of states that can never be written*/
-class StateFalse extends StateBase<ResultOk<boolean>, never, OptionNone> {
+class StateFalse extends StateBase<ResultOk<boolean>, OptionNone> {
   readonly #value = ok(false);
   read(): PromiseLike<ResultOk<boolean>> {
     return sync_resolve(this.#value);

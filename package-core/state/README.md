@@ -115,7 +115,13 @@ The four boolean properties `rsync`, `rok`, `writable` and `wsync` act as runtim
 - **Writable** (`writable: true`) — enables `write()`, `limit()`, and `check()`
 - **Sync writes** (`wsync: true`) — enables `write_sync()`, `limit_sync()` and `check_sync()`, only on writable sync states
 
-The types form a subtype hierarchy — more specific types are assignable to less specific ones. For example, a `StateROSW<number>` (sync + ok + writable) can be passed anywhere a `StateROS<number>`, `StateROA<number>`, or `State<number>` is expected.
+The types form a subtype hierarchy — more specific types are assignable to less specific ones. For example, a `StateROSW<number>` (sync + ok + writable) can be passed anywhere a `StateROS<number>`, `StateROA<number>`, or `State<number>` is expected. A state of a narrower value type fits a wider one too, a `StateROSW<"a" | "b">` is a `StateROSW<string>`.
+
+### Writing with the value type
+
+A state is written with the type it reads, `write`, `check` and `limit` of a `StateROSW<number>` take a `number`. The type of what a state of value type `T` takes is `StateWriteType<T>`, which is `T`, and for an array also the write instructions of `state.a.write`, so `list.write(state.a.write.push(4))` works on a `StateROSW<number[]>`. A value read from a state can always be written back, also in generic code taking a `T`.
+
+What writes a state takes the same type, the setter of a local state, the `write_action` of a remote state and the write of a writable proxy, collected state or nested state. To accept something else, like a part of the value or a command, use a state of its own for it, or a writable proxy or collected state that turns it into the value, see [Proxy States](#proxy-states).
 
 ```typescript
 function show_sync(s: StateROS<number>) {
@@ -393,7 +399,7 @@ const settings = state.c.rea(
 
 ### Writable collected states
 
-**Writable forms, `rosw`, `roaw`, `resw`, `reaw`, `resw_map` and `reaw_map`,** take a `StateCollectedWrite` before the states. Each function gets the written value and the collected states:
+**Writable forms, `rosw`, `roaw`, `resw`, `reaw`, `resw_map` and `reaw_map`,** take a `StateCollectedWrite` before the states. Each function gets the written value, of the value type of the collected state, and the collected states:
 
 - `write(value, states)` sends the value on, usually by writing parts of it to the collected states, and gives the result of that.
 - `check(value, states)` tells if a value can be written, `limit(value, states)` gives the closest value that can. Both are optional, and give the value as it is when left out.
@@ -454,11 +460,11 @@ const checked = device.temperature.proxy((result) =>
 const speed = device.speed.proxy_ok((result) => (result.ok ? result : ok(0)));
 ```
 
-- **They are read only.** Writable states also have **`proxy_w(fn, write?)`**, **`proxy_w_map(fn, write?)`** and **`proxy_ok_w(fn, write?)`**, the same with writes going to the state. Without `write` they keep the write type of the state, writes, `check` and `limit` go to it as they are. With a `StateProxyWrite` the proxy can have a write type of its own, and needs it for that, the types refuse a proxy with another write type without it:
+- **They are read only.** Writable states also have **`proxy_w(fn, write?)`**, **`proxy_w_map(fn, write?)`** and **`proxy_ok_w(fn, write?)`**, the same with writes going to the state. A proxy is written with its own value type, like every state, see [Writing with the value type](#writing-with-the-value-type). Without `write`, writes, `check` and `limit` go to the state as they are, so the value type of the proxy must be one the state can be written with, the same type or a narrower one, like a `number` proxy of a `number | undefined` state. A proxy that changes the type needs a `StateProxyWrite`, the types refuse it without:
 
 ```typescript
 const speed_text = device.speed.proxy_w_map((speed) => `${speed}`, {
-  write: (text: string, source) => source.write(Number(text)),
+  write: (text, source) => source.write(Number(text)),
   check: async (text) =>
     isNaN(Number(text))
       ? err_nice(NOT_A_NUMBER, `${text} is not a number`)
@@ -472,7 +478,7 @@ A `StateProxyWrite` has `write(value, source)`, which sends the value on, usuall
 
 ```typescript
 const speed_text = device.speed.proxy_w_map((speed) => `${speed}`, {
-  write_sync: (text: string, source) => source.write_sync(Number(text)),
+  write_sync: (text, source) => source.write_sync(Number(text)),
 });
 speed_text.write_sync("12");
 ```
@@ -555,7 +561,7 @@ state.r.rea.from(once, setup, teardown, {
 });
 ```
 
-Writable remote variants (`state.r.roaw`, `state.r.reaw`) additionally accept a `write_action` callback:
+Writable remote variants (`state.r.roaw`, `state.r.reaw`) additionally accept a `write_action` callback, which gets the written value, of the value type of the state:
 
 ```typescript
 const setting = state.r.roaw.from<number>(

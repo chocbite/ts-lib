@@ -25,41 +25,41 @@ import {
 //     |_|  \_\______/_/    \_\_____/
 export { STATE_ARRAY_READ_KEY };
 
-export type StateArrayReadTypes<RT> =
+export type StateArrayReadTypes<T> =
   | {
       type: "added";
       index: number;
-      items: readonly RT[];
+      items: readonly T[];
     }
   | {
       type: "removed";
       index: number;
-      items: readonly RT[];
+      items: readonly T[];
     }
   | {
       type: "changed";
       index: number;
-      items: readonly RT[];
+      items: readonly T[];
     }
   | {
       type: "fresh";
-      items: readonly RT[];
+      items: readonly T[];
     }
   | {
       type: "moved";
       from_index: number;
       to_index: number;
-      items: readonly RT[];
+      items: readonly T[];
     };
 
-export type StateArrayRead<RT> = readonly RT[] & {
-  [STATE_ARRAY_READ_KEY]?: StateArrayReadTypes<RT>[];
+export type StateArrayRead<T> = readonly T[] & {
+  [STATE_ARRAY_READ_KEY]?: StateArrayReadTypes<T>[];
 };
 
 /**Returns the state array granular read object for an array, or a fake one if the array is not a state array read object */
-function read<RT>(arr: readonly RT[]): StateArrayReadTypes<RT>[] {
+function read<T>(arr: readonly T[]): StateArrayReadTypes<T>[] {
   return (
-    (arr as StateArrayRead<RT>)[STATE_ARRAY_READ_KEY] ?? [
+    (arr as StateArrayRead<T>)[STATE_ARRAY_READ_KEY] ?? [
       { type: "fresh", items: arr },
     ]
   );
@@ -320,12 +320,12 @@ export interface StateArrayRelated extends StateRelatedBase {
 export interface StateArrayHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateArrayHelper<
-  RT extends any[],
-  WT extends any[] = RT,
-> extends StateHelperSync<SR<RT>, WT, OptionSome<StateArrayRelated>> {}
+  T extends any[],
+  WT extends any[] = T,
+> extends StateHelperSync<SR<T>, WT, OptionSome<StateArrayRelated>> {}
 
-export class StateArrayHelperBase<RT extends any[], WT extends any[]>
-  extends StateHelperBase<SR<RT>, WT, OptionSome<StateArrayRelated>>
+export class StateArrayHelperBase<T extends any[], WT extends any[]>
+  extends StateHelperBase<SR<T>, WT, OptionSome<StateArrayRelated>>
   implements StateArrayRelated
 {
   get [STATE_ARRAY_RELATED_KEY](): true {
@@ -337,7 +337,7 @@ export class StateArrayHelperBase<RT extends any[], WT extends any[]>
 
   readonly length = ros(ok(0));
 
-  on_change(value: SR<RT>): void {
+  on_change(value: SR<T>): void {
     if (value.ok) this.length.set_ok(value.value.length);
     else this.length.set_ok(0);
   }

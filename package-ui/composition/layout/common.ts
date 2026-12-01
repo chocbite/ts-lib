@@ -51,7 +51,7 @@ export function writable<T>(
 }
 
 /**Writes the value when the layout can write the state, see writable, for a change of one state*/
-export function write_if<T>(target: StateRES<T> | undefined, value: unknown) {
+export function write_if<T>(target: StateRES<T> | undefined, value: T) {
   if (writable(target)) target.write_sync(value);
 }
 
@@ -67,24 +67,23 @@ export class Change {
   }
 
   /**Writes the value, false when it or an earlier write was refused, then nothing of the change is left*/
-  write<T>(target: StateRES<T> | undefined, value: unknown): boolean {
+  write<T>(target: StateRES<T> | undefined, value: T): boolean {
     if (this.#failed) return false;
     if (!writable(target) || !this.#write(target, value)) return this.#fail();
     return true;
   }
 
   /**Writes the value when the state can be written, for a part of the change that can be left out, like the shown tab*/
-  maybe<T>(target: StateRES<T> | undefined, value: unknown): void {
+  maybe<T>(target: StateRES<T> | undefined, value: T): void {
     if (!this.#failed && writable(target)) this.#write(target, value);
   }
 
-  #write<T>(target: StateRESWS<T>, value: unknown): boolean {
+  #write<T>(target: StateRESWS<T>, value: T): boolean {
     const old = target.get();
     //Copied before writing, an array write may change the array of the state
-    const was =
-      old.ok && Array.isArray(old.value)
-        ? [...old.value]
-        : value_or(old, undefined);
+    const was = (
+      old.ok && Array.isArray(old.value) ? [...old.value] : old.ok ? old.value : undefined
+    ) as T;
     if (target.write_sync(value).err) return false;
     if (old.ok) this.#undo.push(() => target.write_sync(was));
     return true;

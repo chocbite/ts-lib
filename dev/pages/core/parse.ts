@@ -337,10 +337,10 @@ function readout<T>(parent: HTMLElement, label: string, value: StateREA<T>) {
       pumps: [0, { id: "n", name: "sw", running: "bw", speed: "nw" }],
       zones: [2, { name: "s", setpoint: "nw" }],
       tags: [0, "sw", { encode: (tag: string, index: number) => ({ index, tag }) }],
-      restart: "bwo",
+      restart: ["?", "bwo", () => false, { reset: true }],
       boost: ["?", "nwo", () => 0],
       pin: ["?", "swo", () => "", { reset: true }],
-      move: { from: "nwo", to: "nwo", count: "?nwo" },
+      move: { from: ["?", "nwo", () => 0], to: ["?", "nwo", () => 0], count: ["?", "nwo", () => 1] },
       clear_log: ["wo", {}],
       limits: { low: "nw", high: "nw", unit: "sw" },
     },
@@ -394,7 +394,7 @@ function readout<T>(parent: HTMLElement, label: string, value: StateREA<T>) {
   //Write only members, the server never sends them, watch the log: no GET is needed to show them
   const write_only = row(sec);
   write_only.style.marginTop = "0.75rem";
-  const restart = box(write_only, "restart: bwo, no default, always reads undefined", WIDTH);
+  const restart = box(write_only, "restart: [\"?\", \"bwo\", () => false, { reset: true }], reads false again after each write", WIDTH);
   const restart_button = form.button({ text: "Restart" });
   restart_button.addEventListener("click", () => void parsed.restart.write(true));
   restart.appendChild(restart_button);
@@ -406,9 +406,10 @@ function readout<T>(parent: HTMLElement, label: string, value: StateREA<T>) {
   //Write only containers written whole, one PATCH per command, also with write_debounce
   const commands = row(sec);
   commands.style.marginTop = "0.75rem";
-  const move = box(commands, "move: { from, to, count: ?nwo } written whole with move[FETCH_PARSE]", WIDTH);
+  const move = box(commands, "move: { from, to, count }, each with a default, written whole with move[FETCH_PARSE], which reads the last value written whole", WIDTH);
+  readout(move, "move[FETCH_PARSE]", parsed.move[FETCH_PARSE]);
   const move_button = form.button({ text: "Move 2 to 5" });
-  move_button.addEventListener("click", () => void parsed.move[FETCH_PARSE].write({ from: 2, to: 5 }));
+  move_button.addEventListener("click", () => void parsed.move[FETCH_PARSE].write({ from: 2, to: 5, count: 1 }));
   move.appendChild(move_button);
   const move_count = form.button({ text: "Move 3 from 1 to 4" });
   move_count.addEventListener("click", () => void parsed.move[FETCH_PARSE].write({ from: 1, to: 4, count: 3 }));
@@ -488,7 +489,7 @@ function readout<T>(parent: HTMLElement, label: string, value: StateREA<T>) {
       "The first list has no key, rows follow positions, an insert at the start is reported as added at the end and every row changes pump, meant for arrays whose positions do not change. " +
       "The keyed lists report real inserts, removals and moves and each row keeps its pump, start typing in a row and let a poll insert a pump above it. " +
       "write single (default) sends only the changed value, addressed by index, a keyed item is looked up by id in the last received value. " +
-      "write all sends the whole last received array with the change, it can also add, remove and move pumps from the client, a write before the next poll overwrites server changes since the last one. " +
+      "write all sends the whole last received array with the change, it can also add, remove and move pumps from the client through pumps[FETCH_PARSE], the state of the plain array, a write before the next poll overwrites server changes since the last one. " +
       "Zones are a fixed array of objects, tags a dynamic array of strings written through { encode } as { index, tag }.",
   );
   controls(arr, {
@@ -607,16 +608,16 @@ function readout<T>(parent: HTMLElement, label: string, value: StateREA<T>) {
   controls(arr, {
     "Client adds pump": () => {
       const id = client_pump_id++;
-      void parsed_all.pumps
+      void parsed_all.pumps[FETCH_PARSE]
         .write(state.a.write.push({ id, name: `Client pump ${id}`, running: false, speed: 0 }))
         .then(report("add"));
     },
     "Client removes first pump": () =>
-      void parsed_all.pumps.write(state.a.write.splice(0, 1)).then(report("remove")),
+      void parsed_all.pumps[FETCH_PARSE].write(state.a.write.splice(0, 1)).then(report("remove")),
     "Client moves first pump to end": async () => {
-      const pumps = await parsed_all.pumps.read();
+      const pumps = await parsed_all.pumps[FETCH_PARSE].read();
       if (pumps.ok)
-        void parsed_all.pumps
+        void parsed_all.pumps[FETCH_PARSE]
           .write(state.a.write.move(0, pumps.value.length - 1))
           .then(report("move"));
     },

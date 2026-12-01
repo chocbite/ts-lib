@@ -756,7 +756,7 @@ describe("Writable collected states", () => {
     expect(sum.writable).toBe(true);
     expect(await sum.write(9)).toEqual(ok(undefined));
     expect(calls).toEqual([[9, [a, b]]]);
-    expectTypeOf(sum).toMatchTypeOf<StateRESW<number, any, number>>();
+    expectTypeOf(sum).toMatchTypeOf<StateRESW<number, any>>();
   });
 
   it("gives the result of write, an error included", async () => {
@@ -851,10 +851,10 @@ describe("Writable collected states", () => {
     expect(await reaw_map.read()).toEqual(ok(6));
     for (const s of [rosw, roaw, reaw, resw_map, reaw_map])
       expect(s.writable).toBe(true);
-    expectTypeOf(rosw).toMatchTypeOf<StateROSW<number, any, number>>();
-    expectTypeOf(roaw).toMatchTypeOf<StateROAW<number, any, number>>();
-    expectTypeOf(reaw).toMatchTypeOf<StateREAW<number, any, number>>();
-    expectTypeOf(reaw_map).toMatchTypeOf<StateREAW<number, any, number>>();
+    expectTypeOf(rosw).toMatchTypeOf<StateROSW<number, any>>();
+    expectTypeOf(roaw).toMatchTypeOf<StateROAW<number, any>>();
+    expectTypeOf(reaw).toMatchTypeOf<StateREAW<number, any>>();
+    expectTypeOf(reaw_map).toMatchTypeOf<StateREAW<number, any>>();
   });
 
   it("gives a read only view that can not write", async () => {

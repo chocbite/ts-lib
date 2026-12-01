@@ -33,7 +33,7 @@ export interface ListMovableRow extends HTMLElement {
 }
 
 type AnyRow = ListMovableRow;
-type Rows = StateREAW<unknown[], Option<{}>, unknown[]>;
+type Rows = StateREAW<unknown[], Option<{}>>;
 
 /**Lists that rows can be dragged between, rows are given from one list to another of the same group
  * The type is checked both ways, so only lists with exactly the same row type can join */

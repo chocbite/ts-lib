@@ -28,6 +28,8 @@ import {
   type StateROSW,
   type StateRESWS,
   type StateROSWS,
+  type StateWriteOf,
+  type StateWriteType,
 } from "./types";
 
 //##################################################################################################################################################
@@ -42,10 +44,10 @@ export type StateCollectedTransVal<IN extends State<any>[]> = {
 };
 
 export type StateCollectedTransValUnk<IN extends State<any>[]> = {
-  [I in keyof IN]: IN[I] extends StateROA<infer RT>
-    ? ResultOk<RT>
-    : IN[I] extends StateREA<infer RT>
-      ? SR<RT>
+  [I in keyof IN]: IN[I] extends StateROA<infer T>
+    ? ResultOk<T>
+    : IN[I] extends StateREA<infer T>
+      ? SR<T>
       : unknown;
 };
 
@@ -58,17 +60,17 @@ export type StateCollectedOkVal<IN extends State<any>[]> = {
  * write sends the value on, usually by writing parts of it to the collected states.
  * check tells if a value can be written, limit gives the closest value that can, both give the value as it is when left out.
  * All three go through the write gate*/
-export interface StateCollectedWrite<IN extends State<any>[], WT> {
-  write(value: WT, states: IN): PromiseLike<SR<void>>;
-  check?(value: WT, states: IN): PromiseLike<SR<WT>>;
-  limit?(value: WT, states: IN): PromiseLike<SR<WT>>;
+export interface StateCollectedWrite<IN extends State<any>[], V> {
+  write(value: V, states: IN): PromiseLike<SR<void>>;
+  check?(value: V, states: IN): PromiseLike<SR<V>>;
+  limit?(value: V, states: IN): PromiseLike<SR<V>>;
 }
 
 /**Writing of a writable collected state that writes synchronously, like StateCollectedWrite with the results given directly*/
-export interface StateCollectedWriteSync<IN extends State<any>[], WT> {
-  write_sync(value: WT, states: IN): SR<void>;
-  check_sync?(value: WT, states: IN): SR<WT>;
-  limit_sync?(value: WT, states: IN): SR<WT>;
+export interface StateCollectedWriteSync<IN extends State<any>[], V> {
+  write_sync(value: V, states: IN): SR<void>;
+  check_sync?(value: V, states: IN): SR<V>;
+  limit_sync?(value: V, states: IN): SR<V>;
 }
 
 export type StateCollectedSubs<IN extends State<any>[]> = {
@@ -76,14 +78,14 @@ export type StateCollectedSubs<IN extends State<any>[]> = {
 };
 
 export type StateCollectedStates<IN extends State<any>[]> = {
-  [I in keyof IN]: IN[I] extends StateROA<infer RT>
-    ? StateROA<RT>
-    : IN[I] extends StateREA<infer RT>
-      ? StateREA<RT>
+  [I in keyof IN]: IN[I] extends StateROA<infer T>
+    ? StateROA<T>
+    : IN[I] extends StateREA<infer T>
+      ? StateREA<T>
       : never;
 };
 
-interface Owner<RT, IN extends State<any>[], WT, RRT extends SR<RT>> {
+interface Owner<T, IN extends State<any>[], RRT extends SR<T>> {
   /**The `setStates` method is used to update the states used by the `StateDerived` class.
    * @param states - The new states. This function should accept an array of states and return the derived state.*/
   set_states(...states: StateCollectedStates<IN>): void;
@@ -91,42 +93,38 @@ interface Owner<RT, IN extends State<any>[], WT, RRT extends SR<RT>> {
    * This function is used to compute the derived state based on the current states.
    * @param getter - The new getter function. This function should accept an array of states and return the derived state.*/
   set_getter(getter: (values: StateCollectedTransVal<IN>) => RRT): void;
-  get state(): State<RT, any, WT>;
+  get state(): State<T, any>;
 }
 export type StateCollectedROS<
-  RT,
+  T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-  WT = any,
-> = StateROS<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, ResultOk<RT>> & {
-    get read_only(): StateROS<RT, any, WT>;
+> = StateROS<T, OptionNone> &
+  Owner<T, IN, ResultOk<T>> & {
+    get read_only(): StateROS<T, any>;
   };
 
 export type StateCollectedROA<
-  RT,
+  T,
   IN extends [State<any>, ...State<any>[]],
-  WT = any,
-> = StateROA<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, ResultOk<RT>> & {
-    get read_only(): StateROA<RT, any, WT>;
+> = StateROA<T, OptionNone> &
+  Owner<T, IN, ResultOk<T>> & {
+    get read_only(): StateROA<T, any>;
   };
 
 export type StateCollectedRES<
-  RT,
+  T,
   IN extends StateRES<any>[],
-  WT = any,
-> = StateRES<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, SR<RT>> & {
-    get read_only(): StateRES<RT, any, WT>;
+> = StateRES<T, OptionNone> &
+  Owner<T, IN, SR<T>> & {
+    get read_only(): StateRES<T, any>;
   };
 
-export type StateCollectedREA<RT, IN extends State<any>[], WT = any> = StateREA<
-  RT,
-  OptionNone,
-  WT
+export type StateCollectedREA<T, IN extends State<any>[]> = StateREA<
+  T,
+  OptionNone
 > &
-  Owner<RT, IN, WT, SR<RT>> & {
-    get read_only(): StateREA<RT, any, WT>;
+  Owner<T, IN, SR<T>> & {
+    get read_only(): StateREA<T, any>;
   };
 
 /**Owner of a writable collected state, it can gate its writes*/
@@ -135,13 +133,12 @@ interface WriteOwner {
   set_write_enabled(gate: State<boolean> | undefined): void;
 }
 export type StateCollectedROSW<
-  RT,
+  T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-  WT,
-> = StateROSW<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, ResultOk<RT>> &
+> = StateROSW<T, OptionNone> &
+  Owner<T, IN, ResultOk<T>> &
   WriteOwner & {
-    get read_only(): StateROS<RT, any, WT>;
+    get read_only(): StateROS<T, any>;
   };
 /**Owner of a collected state that writes synchronously, its write gate is a sync state*/
 interface WriteOwnerSync {
@@ -149,49 +146,44 @@ interface WriteOwnerSync {
   set_write_enabled(gate: StateRES<boolean> | undefined): void;
 }
 export type StateCollectedROSWS<
-  RT,
+  T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-  WT,
-> = StateROSWS<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, ResultOk<RT>> &
+> = StateROSWS<T, OptionNone> &
+  Owner<T, IN, ResultOk<T>> &
   WriteOwnerSync & {
-    get read_only(): StateROS<RT, any, WT>;
+    get read_only(): StateROS<T, any>;
   };
-export type StateCollectedRESWS<RT, IN extends StateRES<any>[], WT> = StateRESWS<
-  RT,
-  OptionNone,
-  WT
+export type StateCollectedRESWS<T, IN extends StateRES<any>[]> = StateRESWS<
+  T,
+  OptionNone
 > &
-  Owner<RT, IN, WT, SR<RT>> &
+  Owner<T, IN, SR<T>> &
   WriteOwnerSync & {
-    get read_only(): StateRES<RT, any, WT>;
+    get read_only(): StateRES<T, any>;
   };
 export type StateCollectedROAW<
-  RT,
+  T,
   IN extends [State<any>, ...State<any>[]],
-  WT,
-> = StateROAW<RT, OptionNone, WT> &
-  Owner<RT, IN, WT, ResultOk<RT>> &
+> = StateROAW<T, OptionNone> &
+  Owner<T, IN, ResultOk<T>> &
   WriteOwner & {
-    get read_only(): StateROA<RT, any, WT>;
+    get read_only(): StateROA<T, any>;
   };
-export type StateCollectedRESW<RT, IN extends StateRES<any>[], WT> = StateRESW<
-  RT,
-  OptionNone,
-  WT
+export type StateCollectedRESW<T, IN extends StateRES<any>[]> = StateRESW<
+  T,
+  OptionNone
 > &
-  Owner<RT, IN, WT, SR<RT>> &
+  Owner<T, IN, SR<T>> &
   WriteOwner & {
-    get read_only(): StateRES<RT, any, WT>;
+    get read_only(): StateRES<T, any>;
   };
-export type StateCollectedREAW<RT, IN extends State<any>[], WT> = StateREAW<
-  RT,
-  OptionNone,
-  WT
+export type StateCollectedREAW<T, IN extends State<any>[]> = StateREAW<
+  T,
+  OptionNone
 > &
-  Owner<RT, IN, WT, SR<RT>> &
+  Owner<T, IN, SR<T>> &
   WriteOwner & {
-    get read_only(): StateREA<RT, any, WT>;
+    get read_only(): StateREA<T, any>;
   };
 
 //Collected states tell their subscribers in a microtask, so changes of several of their states tell them once.
@@ -226,9 +218,9 @@ function schedule_collected(job: () => void): void {
 const SET_WRITE = Symbol("set_write");
 
 /**A transform of the results made from a transform of plain values, the first error is passed on as it is*/
-function ok_values<IN extends State<any>[], RT>(
-  transform: (values: StateCollectedOkVal<IN>) => RT,
-): (values: StateCollectedTransVal<IN>) => SR<RT> {
+function ok_values<IN extends State<any>[], T>(
+  transform: (values: StateCollectedOkVal<IN>) => T,
+): (values: StateCollectedTransVal<IN>) => SR<T> {
   return (values) => {
     const results = values as unknown as readonly SR<unknown>[];
     for (const result of results) if (result.err) return result;
@@ -251,9 +243,12 @@ function ok_values<IN extends State<any>[], RT>(
 //     | |____| |____ / ____ \ ____) |___) |
 //      \_____|______/_/    \_\_____/_____/
 
-export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
-  extends StateBase<RRT, WT, OptionNone>
-  implements Owner<RT, IN, WT, RRT>
+/**What a collected state with values of type T is written with, see StateWriteType*/
+type W<T> = StateWriteType<T>;
+
+export class RXX<T, IN extends State<any>[], RRT extends SR<T>>
+  extends StateBase<RRT, OptionNone>
+  implements Owner<T, IN, RRT>
 {
   constructor(
     rok: boolean,
@@ -458,10 +453,10 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
     } else this.getter = getter;
   }
   get state() {
-    return this as State<RT, any, WT>;
+    return this as State<T, any>;
   }
   get read_only() {
-    return this.read_only_view() as StateROS<RT, any, WT>;
+    return this.read_only_view() as StateROS<T, any>;
   }
 
   //#Reader Context
@@ -515,9 +510,9 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
 
   //#Writer Context
   /**A StateCollectedWriteSync, with write_sync, when the state writes synchronously*/
-  #write?: StateCollectedWrite<IN, WT> | StateCollectedWriteSync<IN, WT>;
+  #write?: StateCollectedWrite<IN, StateWriteOf<RRT>> | StateCollectedWriteSync<IN, StateWriteOf<RRT>>;
   /**Makes the state writable, used by the writable factories*/
-  [SET_WRITE](write: StateCollectedWrite<IN, WT> | StateCollectedWriteSync<IN, WT>): this {
+  [SET_WRITE](write: StateCollectedWrite<IN, any> | StateCollectedWriteSync<IN, any>): this {
     this.#write = write;
     return this;
   }
@@ -530,13 +525,13 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
   get wsync(): boolean {
     return Boolean(this.#write && "write_sync" in this.#write);
   }
-  write(value: WT): PromiseLike<SR<void>> {
+  write(value: StateWriteOf<RRT>): PromiseLike<SR<void>> {
     const write = this.#write;
     if (!write) return sync_resolve(not_writable());
     if ("write_sync" in write) return sync_resolve(this.write_sync(value));
     return this.write_gated(() => write.write(value, this.#states));
   }
-  limit(value: WT): PromiseLike<SR<WT>> {
+  limit(value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>> {
     const write = this.#write;
     if (!write) return sync_resolve(not_writable());
     if ("write_sync" in write) return sync_resolve(this.limit_sync(value));
@@ -544,7 +539,7 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
       () => write.limit?.(value, this.#states) ?? sync_resolve(ok(value)),
     );
   }
-  check(value: WT): PromiseLike<SR<WT>> {
+  check(value: StateWriteOf<RRT>): PromiseLike<SR<StateWriteOf<RRT>>> {
     const write = this.#write;
     if (!write) return sync_resolve(not_writable());
     if ("write_sync" in write) return sync_resolve(this.check_sync(value));
@@ -553,16 +548,16 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
     );
   }
   //The sync methods are only in the types of collected states that write synchronously, the others give the not writable error
-  #write_sync(): StateCollectedWriteSync<IN, WT> | undefined {
+  #write_sync(): StateCollectedWriteSync<IN, StateWriteOf<RRT>> | undefined {
     const write = this.#write;
     return write && "write_sync" in write ? write : undefined;
   }
-  write_sync(value: WT): SR<void> {
+  write_sync(value: StateWriteOf<RRT>): SR<void> {
     const write = this.#write_sync();
     if (!write) return not_writable();
     return this.write_closed_sync() ?? write.write_sync(value, this.#states);
   }
-  limit_sync(value: WT): SR<WT> {
+  limit_sync(value: StateWriteOf<RRT>): SR<StateWriteOf<RRT>> {
     const write = this.#write_sync();
     if (!write) return not_writable();
     return (
@@ -571,7 +566,7 @@ export class RXX<RT, IN extends State<any>[], WT, RRT extends SR<RT>>
       ok(value)
     );
   }
-  check_sync(value: WT): SR<WT> {
+  check_sync(value: StateWriteOf<RRT>): SR<StateWriteOf<RRT>> {
     const write = this.#write_sync();
     if (!write) return not_writable();
     return (
@@ -586,187 +581,187 @@ export const COLLECTED = {
   /**Creates a guarenteed ok state that collects multiple states values and reduces it to one.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param states - The states to collect.*/
-  ros<RT, IN extends [StateRES<any>, ...StateRES<any>[]], WT = any>(
-    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<RT>) | false,
+  ros<T, IN extends [StateRES<any>, ...StateRES<any>[]]>(
+    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<T>) | false,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, ResultOk<RT>>(
+    return new RXX<T, IN, ResultOk<T>>(
       true,
       true,
       transform,
       ...states,
-    ) as StateCollectedROS<RT, IN, WT>;
+    ) as StateCollectedROS<T, IN>;
   },
   /**Creates a guarenteed ok state that collects multiple states values and reduces it to one.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param states - The states to collect.*/
-  roa<RT, IN extends [State<any>, ...State<any>[]], WT = any>(
-    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<RT>) | false,
+  roa<T, IN extends [State<any>, ...State<any>[]]>(
+    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<T>) | false,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, ResultOk<RT>>(
+    return new RXX<T, IN, ResultOk<T>>(
       true,
       false,
       transform,
       ...states,
-    ) as StateCollectedROA<RT, IN, WT>;
+    ) as StateCollectedROA<T, IN>;
   },
   /**Creates a state that collects multiple states values and reduces it to one.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param states - The states to collect.*/
-  res<RT, IN extends StateRES<any>[], WT = any>(
-    transform: ((values: StateCollectedTransVal<IN>) => SR<RT>) | false,
+  res<T, IN extends StateRES<any>[]>(
+    transform: ((values: StateCollectedTransVal<IN>) => SR<T>) | false,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, SR<RT>>(
+    return new RXX<T, IN, SR<T>>(
       false,
       true,
       transform,
       ...states,
-    ) as StateCollectedRES<RT, IN, WT>;
+    ) as StateCollectedRES<T, IN>;
   },
   /**Creates a state that collects multiple states values and reduces it to one.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param states - The states to collect.*/
-  rea<RT, IN extends State<any>[], WT = any>(
-    transform: ((values: StateCollectedTransVal<IN>) => SR<RT>) | false,
+  rea<T, IN extends State<any>[]>(
+    transform: ((values: StateCollectedTransVal<IN>) => SR<T>) | false,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, SR<RT>>(
+    return new RXX<T, IN, SR<T>>(
       false,
       false,
       transform,
       ...states,
-    ) as StateCollectedREA<RT, IN, WT>;
+    ) as StateCollectedREA<T, IN>;
   },
   /**Like res, the transform gets the plain values and gives a plain value, the first error of the states is passed on as it is.
    * @param transform - Function to translate the values of the collected states.
    * @param states - The states to collect.*/
-  res_map<RT, IN extends StateRES<any>[], WT = any>(
-    transform: (values: StateCollectedOkVal<IN>) => RT,
+  res_map<T, IN extends StateRES<any>[]>(
+    transform: (values: StateCollectedOkVal<IN>) => T,
     ...states: IN
   ) {
-    return COLLECTED.res<RT, IN, WT>(ok_values(transform), ...states);
+    return COLLECTED.res<T, IN>(ok_values(transform), ...states);
   },
   /**Like rea, the transform gets the plain values and gives a plain value, the first error of the states is passed on as it is.
    * @param transform - Function to translate the values of the collected states.
    * @param states - The states to collect.*/
-  rea_map<RT, IN extends State<any>[], WT = any>(
-    transform: (values: StateCollectedOkVal<IN>) => RT,
+  rea_map<T, IN extends State<any>[]>(
+    transform: (values: StateCollectedOkVal<IN>) => T,
     ...states: IN
   ) {
-    return COLLECTED.rea<RT, IN, WT>(ok_values(transform), ...states);
+    return COLLECTED.rea<T, IN>(ok_values(transform), ...states);
   },
   /**Like ros, and writable through write, see StateCollectedWrite.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  rosw<RT, IN extends [StateRES<any>, ...StateRES<any>[]], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<RT>) | false,
-    write: StateCollectedWrite<IN, WT>,
+  rosw<T, IN extends [StateRES<any>, ...StateRES<any>[]]>(
+    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<T>) | false,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, ResultOk<RT>>(true, true, transform, ...states)[
+    return new RXX<T, IN, ResultOk<T>>(true, true, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedROSW<RT, IN, WT>;
+    ](write) as unknown as StateCollectedROSW<T, IN>;
   },
   /**Like roa, and writable through write, see StateCollectedWrite.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  roaw<RT, IN extends [State<any>, ...State<any>[]], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<RT>) | false,
-    write: StateCollectedWrite<IN, WT>,
+  roaw<T, IN extends [State<any>, ...State<any>[]]>(
+    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<T>) | false,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, ResultOk<RT>>(true, false, transform, ...states)[
+    return new RXX<T, IN, ResultOk<T>>(true, false, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedROAW<RT, IN, WT>;
+    ](write) as unknown as StateCollectedROAW<T, IN>;
   },
   /**Like res, and writable through write, see StateCollectedWrite.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  resw<RT, IN extends StateRES<any>[], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => SR<RT>) | false,
-    write: StateCollectedWrite<IN, WT>,
+  resw<T, IN extends StateRES<any>[]>(
+    transform: ((values: StateCollectedTransVal<IN>) => SR<T>) | false,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, SR<RT>>(false, true, transform, ...states)[
+    return new RXX<T, IN, SR<T>>(false, true, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedRESW<RT, IN, WT>;
+    ](write) as unknown as StateCollectedRESW<T, IN>;
   },
   /**Like ros, and writable synchronously through write, see StateCollectedWriteSync, the write gate is a sync state.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value synchronously, given the collected states.
    * @param states - The states to collect.*/
-  rosws<RT, IN extends [StateRES<any>, ...StateRES<any>[]], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<RT>) | false,
-    write: StateCollectedWriteSync<IN, WT>,
+  rosws<T, IN extends [StateRES<any>, ...StateRES<any>[]]>(
+    transform: ((values: StateCollectedTransVal<IN>) => ResultOk<T>) | false,
+    write: StateCollectedWriteSync<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, ResultOk<RT>>(true, true, transform, ...states)[
+    return new RXX<T, IN, ResultOk<T>>(true, true, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedROSWS<RT, IN, WT>;
+    ](write) as unknown as StateCollectedROSWS<T, IN>;
   },
   /**Like res, and writable synchronously through write, see StateCollectedWriteSync, the write gate is a sync state.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value synchronously, given the collected states.
    * @param states - The states to collect.*/
-  resws<RT, IN extends StateRES<any>[], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => SR<RT>) | false,
-    write: StateCollectedWriteSync<IN, WT>,
+  resws<T, IN extends StateRES<any>[]>(
+    transform: ((values: StateCollectedTransVal<IN>) => SR<T>) | false,
+    write: StateCollectedWriteSync<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, SR<RT>>(false, true, transform, ...states)[
+    return new RXX<T, IN, SR<T>>(false, true, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedRESWS<RT, IN, WT>;
+    ](write) as unknown as StateCollectedRESWS<T, IN>;
   },
   /**Like resws, the transform gets the plain values and gives a plain value, the first error of the states is passed on as it is.
    * @param transform - Function to translate the values of the collected states.
    * @param write - Writes, checks and limits a value synchronously, given the collected states.
    * @param states - The states to collect.*/
-  resws_map<RT, IN extends StateRES<any>[], WT = RT>(
-    transform: (values: StateCollectedOkVal<IN>) => RT,
-    write: StateCollectedWriteSync<IN, WT>,
+  resws_map<T, IN extends StateRES<any>[]>(
+    transform: (values: StateCollectedOkVal<IN>) => T,
+    write: StateCollectedWriteSync<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return COLLECTED.resws<RT, IN, WT>(ok_values(transform), write, ...states);
+    return COLLECTED.resws<T, IN>(ok_values(transform), write, ...states);
   },
   /**Like rea, and writable through write, see StateCollectedWrite.
    * @param transform - Function to translate value of collected states, false means first states values is used.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  reaw<RT, IN extends State<any>[], WT = RT>(
-    transform: ((values: StateCollectedTransVal<IN>) => SR<RT>) | false,
-    write: StateCollectedWrite<IN, WT>,
+  reaw<T, IN extends State<any>[]>(
+    transform: ((values: StateCollectedTransVal<IN>) => SR<T>) | false,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return new RXX<RT, IN, WT, SR<RT>>(false, false, transform, ...states)[
+    return new RXX<T, IN, SR<T>>(false, false, transform, ...states)[
       SET_WRITE
-    ](write) as unknown as StateCollectedREAW<RT, IN, WT>;
+    ](write) as unknown as StateCollectedREAW<T, IN>;
   },
   /**Like resw, the transform gets the plain values and gives a plain value, the first error of the states is passed on as it is.
    * @param transform - Function to translate the values of the collected states.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  resw_map<RT, IN extends StateRES<any>[], WT = RT>(
-    transform: (values: StateCollectedOkVal<IN>) => RT,
-    write: StateCollectedWrite<IN, WT>,
+  resw_map<T, IN extends StateRES<any>[]>(
+    transform: (values: StateCollectedOkVal<IN>) => T,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return COLLECTED.resw<RT, IN, WT>(ok_values(transform), write, ...states);
+    return COLLECTED.resw<T, IN>(ok_values(transform), write, ...states);
   },
   /**Like reaw, the transform gets the plain values and gives a plain value, the first error of the states is passed on as it is.
    * @param transform - Function to translate the values of the collected states.
    * @param write - Writes, checks and limits a value, given the collected states.
    * @param states - The states to collect.*/
-  reaw_map<RT, IN extends State<any>[], WT = RT>(
-    transform: (values: StateCollectedOkVal<IN>) => RT,
-    write: StateCollectedWrite<IN, WT>,
+  reaw_map<T, IN extends State<any>[]>(
+    transform: (values: StateCollectedOkVal<IN>) => T,
+    write: StateCollectedWrite<IN, W<NoInfer<T>>>,
     ...states: IN
   ) {
-    return COLLECTED.reaw<RT, IN, WT>(ok_values(transform), write, ...states);
+    return COLLECTED.reaw<T, IN>(ok_values(transform), write, ...states);
   },
   class: RXX,
 };

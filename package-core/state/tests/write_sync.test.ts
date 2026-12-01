@@ -256,8 +256,8 @@ describe("Moving an item between two lists", function () {
   type Item = { id: number };
   /**The move an app writes with sync writes, put back when the second list refuses*/
   function move(
-    from: StateROSWS<Item[], any, any>,
-    to: StateROSWS<Item[], any, any>,
+    from: StateROSWS<Item[], any>,
+    to: StateROSWS<Item[], any>,
     item: Item,
   ): StateResult<void> {
     const index = from.ok().indexOf(item);
@@ -296,16 +296,32 @@ describe("Proxies that write synchronously", function () {
     const source = st.ok_w(1);
     const same = source.proxy_w_map((v) => v * 2);
     const result = source.proxy_w((r) => r);
-    const checked = source.proxy_ok_w((r) => ok(r.value > 0));
-    expectTypeOf(same).toMatchTypeOf<StateROSWS<number, any, number>>();
-    expectTypeOf(result).toMatchTypeOf<StateRESWS<number, any, number>>();
-    expectTypeOf(checked).toMatchTypeOf<StateROSWS<boolean, any, number>>();
+    const checked = source.proxy_ok_w((r) => ok(Math.max(r.value, 0)));
+    expectTypeOf(same).toMatchTypeOf<StateROSWS<number, any>>();
+    expectTypeOf(result).toMatchTypeOf<StateRESWS<number, any>>();
+    expectTypeOf(checked).toMatchTypeOf<StateROSWS<number, any>>();
     expect([same.wsync, result.wsync, checked.wsync]).toEqual([true, true, true]);
     expect(same.write_sync(4)).toEqual(ok(undefined));
     expect(source.ok()).toBe(4);
     expect(same.ok()).toBe(8);
     expect(checked.write_sync(-1)).toEqual(ok(undefined));
-    expect(checked.ok()).toBe(false);
+    expect(source.ok()).toBe(-1);
+    expect(checked.ok()).toBe(0);
+  });
+  it("a writable proxy that changes the type writes through a write form, without one a write would reach the state as the wrong type", function () {
+    const source = st.ok_w(1);
+    // @ts-expect-error a boolean can not be written to a number state
+    source.proxy_ok_w((r) => ok(r.value > 0));
+    // @ts-expect-error a string can not be written to a number state
+    source.proxy_w_map((v) => String(v));
+    const text = source.proxy_w_map((v) => String(v), {
+      write_sync: (value, s) => s.write_sync(Number(value)),
+    });
+    expectTypeOf(text).toMatchTypeOf<StateROSWS<string, any>>();
+    expectTypeOf<Parameters<typeof text.write_sync>[0]>().toEqualTypeOf<string>();
+    expect(text.write_sync("5")).toEqual(ok(undefined));
+    expect(source.ok()).toBe(5);
+    expect(text.ok()).toBe("5");
   });
   it("passes checks, limits and the gate of the source on", function () {
     const gate = st.ok_w(true);
@@ -326,7 +342,7 @@ describe("Proxies that write synchronously", function () {
       write_sync: (value: string, state) => state.write_sync(Number(value)),
       check_sync: (value) => (isNaN(Number(value)) ? err(refused()) : ok(value)),
     });
-    expectTypeOf(text).toMatchTypeOf<StateROSWS<string, any, string>>();
+    expectTypeOf(text).toMatchTypeOf<StateROSWS<string, any>>();
     expect(text.wsync).toBe(true);
     expect(text.write_sync("7")).toEqual(ok(undefined));
     expect(source.ok()).toBe(7);
@@ -355,7 +371,7 @@ describe("Proxies that write synchronously", function () {
     const text = source.proxy_w_map((v) => String(v), {
       write: (value: string, state) => state.write(Number(value)),
     });
-    expectTypeOf(text).toMatchTypeOf<StateROSW<string, any, string>>();
+    expectTypeOf(text).toMatchTypeOf<StateROSW<string, any>>();
     expect(text.wsync).toBe(false);
     expect((text.write_sync as unknown as (v: string) => StateResult<void>)("2").err).toBe(true);
     expect(await text.write("3")).toEqual(ok(undefined));
@@ -375,7 +391,7 @@ describe("Proxies that write synchronously", function () {
   });
   it("a proxy of a state that does not write synchronously does not either", function () {
     const proxy = st.rosw(ok(1)).proxy_w_map((v) => v);
-    expectTypeOf(proxy).not.toMatchTypeOf<StateRESWS<number, any, number>>();
+    expectTypeOf(proxy).not.toMatchTypeOf<StateRESWS<number, any>>();
     expect(proxy.wsync).toBe(false);
   });
   it("set_state of a proxy that writes synchronously only takes such states", function () {
@@ -398,7 +414,7 @@ describe("Proxies that write synchronously", function () {
   it("a proxy of a proxy writes synchronously", function () {
     const source = st.from_w(1);
     const chained = source.proxy_w_map((v) => v).proxy_w_map((v) => v);
-    expectTypeOf(chained).toMatchTypeOf<StateRESWS<number, any, number>>();
+    expectTypeOf(chained).toMatchTypeOf<StateRESWS<number, any>>();
     expect(chained.write_sync(3)).toEqual(ok(undefined));
     expect(source.get()).toEqual(ok(3));
   });
@@ -431,7 +447,7 @@ describe("Collected states that write synchronously", function () {
   };
   it("write synchronously through their sync write form", function () {
     const { a, b, sum } = pair();
-    expectTypeOf(sum).toMatchTypeOf<StateROSWS<number, any, number>>();
+    expectTypeOf(sum).toMatchTypeOf<StateROSWS<number, any>>();
     expect(sum.wsync).toBe(true);
     expect(sum.write_sync(9)).toEqual(ok(undefined));
     expect([a.ok(), b.ok()]).toEqual([4, 5]);
@@ -465,8 +481,8 @@ describe("Collected states that write synchronously", function () {
     const write = { write_sync: (value: number, [x]: [typeof a]) => x.write_sync(value) };
     const one = st.c.resws(([x]) => x, write, a);
     const mapped = st.c.resws_map(([x]) => x * 10, write, a);
-    expectTypeOf(one).toMatchTypeOf<StateRESWS<number, any, number>>();
-    expectTypeOf(mapped).toMatchTypeOf<StateRESWS<number, any, number>>();
+    expectTypeOf(one).toMatchTypeOf<StateRESWS<number, any>>();
+    expectTypeOf(mapped).toMatchTypeOf<StateRESWS<number, any>>();
     expect(mapped.write_sync(2)).toEqual(ok(undefined));
     expect(mapped.get()).toEqual(ok(20));
     expect(one.get()).toEqual(ok(2));
@@ -484,7 +500,7 @@ describe("Nested states that write synchronously", function () {
     const bob = { name: st.ok_w("Bob") };
     const selected = st.ok_w(ada);
     const name = selected.nested((p) => p.name);
-    expectTypeOf(name).toMatchTypeOf<StateROSWS<string, any, string>>();
+    expectTypeOf(name).toMatchTypeOf<StateROSWS<string, any>>();
     expect(name.wsync).toBe(true);
     expect(name.write_sync("Ada L")).toEqual(ok(undefined));
     expect(ada.name.ok()).toBe("Ada L");
@@ -509,34 +525,34 @@ describe("Nested states that write synchronously", function () {
   it("do not when an inner state does not write synchronously", function () {
     const selected = st.ok_w({ name: st.rosw(ok("Ada")) });
     const name = selected.nested((p) => p.name);
-    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any, string>>();
+    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any>>();
     expect(name.wsync).toBe(false);
-    expect((name as unknown as StateROSWS<string, any, string>).write_sync("x").err).toBe(true);
+    expect((name as unknown as StateROSWS<string, any>).write_sync("x").err).toBe(true);
   });
   it("do not when the outer state is async, the inner state is not known at once", function () {
     const selected = st.roa(async () => ok({ name: st.ok_w("Ada") }));
     const name = selected.nested((p) => p.name);
-    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any, string>>();
+    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any>>();
     expect(name.wsync).toBe(false);
   });
   it("do not when the value can be plain or missing", function () {
-    const selected = st.ok_w({ name: st.ok_w("Ada") as StateROSWS<string, any, string> | undefined });
+    const selected = st.ok_w({ name: st.ok_w("Ada") as StateROSWS<string, any> | undefined });
     const name = selected.nested((p) => p.name, refused());
-    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any, string>>();
+    expectTypeOf(name).not.toMatchTypeOf<StateRESWS<string, any>>();
   });
 });
 
 describe("Initial value or a state that writes synchronously", function () {
   it("narrows to the state with is.state_of", function () {
     const written: number[] = [];
-    const write = (value: StateOrValROSWS<number, any, number>) => {
+    const write = (value: StateOrValROSWS<number, any>) => {
       if (st.is.state_of(value)) written.push(value.write_sync(2).ok ? value.ok() : -1);
       else written.push(value);
     };
     write(1);
     write(st.ok_w(1));
     expect(written).toEqual([1, 2]);
-    const maybe: StateOrValRESWS<number, any, number> = st.from_w(1);
-    if (st.is.state_of(maybe)) expectTypeOf(maybe).toEqualTypeOf<StateRESWS<number, any, number>>();
+    const maybe: StateOrValRESWS<number, any> = st.from_w(1);
+    if (st.is.state_of(maybe)) expectTypeOf(maybe).toEqualTypeOf<StateRESWS<number, any>>();
   });
 });

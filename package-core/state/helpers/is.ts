@@ -16,37 +16,37 @@ import {
 } from "../types";
 
 type REL = Option<StateRelated>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateROSWS<RT, L, WT>,
-): sov is StateROSWS<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateRESWS<RT, L, WT>,
-): sov is StateRESWS<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateROSW<RT, L, WT>,
-): sov is StateROSW<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateRESW<RT, L, WT>,
-): sov is StateRESW<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateROAW<RT, L, WT>,
-): sov is StateROAW<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateREAW<RT, L, WT>,
-): sov is StateREAW<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateROS<RT, L, WT>,
-): sov is StateROS<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateRES<RT, L, WT>,
-): sov is StateRES<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateROA<RT, L, WT>,
-): sov is StateROA<RT, L, WT>;
-function state_of<RT = never, L extends REL = Option<{}>, WT = unknown>(
-  sov: NoInfer<RT> | StateREA<RT, L, WT>,
-): sov is StateREA<RT, L, WT>;
-function state_of(sov: unknown): sov is State<unknown, any, any>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateROSWS<T, L>,
+): sov is StateROSWS<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateRESWS<T, L>,
+): sov is StateRESWS<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateROSW<T, L>,
+): sov is StateROSW<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateRESW<T, L>,
+): sov is StateRESW<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateROAW<T, L>,
+): sov is StateROAW<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateREAW<T, L>,
+): sov is StateREAW<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateROS<T, L>,
+): sov is StateROS<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateRES<T, L>,
+): sov is StateRES<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateROA<T, L>,
+): sov is StateROA<T, L>;
+function state_of<T = never, L extends REL = Option<{}>>(
+  sov: NoInfer<T> | StateREA<T, L>,
+): sov is StateREA<T, L>;
+function state_of(sov: unknown): sov is State<unknown, any>;
 function state_of(sov: unknown): boolean {
   return Boolean(sov && (sov as { [STATE_KEY]: boolean })[STATE_KEY]);
 }

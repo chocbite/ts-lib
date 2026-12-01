@@ -12,18 +12,18 @@ import { IS } from "./helpers/is";
 import type { State, StateResult as SR } from "./types";
 
 /**What select gives for a value of the outer state, a state, or a result of a plain value or an error*/
-type Picked = State<unknown, any, unknown> | SR<unknown>;
+type Picked = State<unknown, any> | SR<unknown>;
 
 /**The state in the value of a state, see nested in types.ts.
  * Like proxies and collected states it follows its states only while it has subscribers,
  * then it subscribes to the outer state and the current inner state, and moves to the new inner state when the outer one changes*/
-class StateNested extends StateBase<SR<unknown>, unknown, OptionNone> {
-  readonly #outer: State<unknown, any, unknown>;
+class StateNested extends StateBase<SR<unknown>, OptionNone> {
+  readonly #outer: State<unknown, any>;
   readonly #select: (value: unknown) => unknown;
   readonly #error?: NiceError;
 
   constructor(
-    outer: State<unknown, any, unknown>,
+    outer: State<unknown, any>,
     select: (value: unknown) => unknown,
     error?: NiceError,
   ) {
@@ -44,7 +44,7 @@ class StateNested extends StateBase<SR<unknown>, unknown, OptionNone> {
 
   //#Subscribed
   /**The current inner state while subscribed, undefined when the value is plain or an error*/
-  #inner?: State<unknown, any, unknown>;
+  #inner?: State<unknown, any>;
   /**True once the inner state is known while subscribed, an async outer state is read first*/
   #known = false;
   #buffer?: SR<unknown>;
@@ -135,7 +135,7 @@ class StateNested extends StateBase<SR<unknown>, unknown, OptionNone> {
   /**Runs func with the current inner state, undefined when the value is plain or an error,
    * at once when it is known, otherwise once the outer state has been read.
    * Not known while invalidated, the outer state can have changed without having told its value yet*/
-  #with_inner<T>(func: (inner: State<unknown, any, unknown> | undefined) => PromiseLike<T>): PromiseLike<T> {
+  #with_inner<T>(func: (inner: State<unknown, any> | undefined) => PromiseLike<T>): PromiseLike<T> {
     if (this.#known && !this.#stale) return func(this.#inner);
     const of = (outer: SR<unknown>) => {
       const picked = this.#pick(outer);
@@ -145,7 +145,7 @@ class StateNested extends StateBase<SR<unknown>, unknown, OptionNone> {
     return this.#outer.read().then(of);
   }
   /**The current inner state when it can be known without reading, see with_inner*/
-  #inner_now(): State<unknown, any, unknown> | undefined {
+  #inner_now(): State<unknown, any> | undefined {
     if (this.#known && !this.#stale) return this.#inner;
     if (!this.#outer.rsync) return undefined;
     const picked = this.#pick(this.#outer.get());
@@ -229,5 +229,5 @@ class StateNested extends StateBase<SR<unknown>, unknown, OptionNone> {
 //as the nested class extends StateBase, which does not exist yet while base.ts loads
 set_nested_maker(
   (outer, select, error) =>
-    new StateNested(outer as State<unknown, any, unknown>, select, error),
+    new StateNested(outer as State<unknown, any>, select, error),
 );

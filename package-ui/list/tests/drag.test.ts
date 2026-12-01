@@ -20,7 +20,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-type Rows = StateROSW<Node[], Option<{}>, Node[]>;
+type Rows = StateROSW<Node[], Option<{}>>;
 
 interface Node {
   id: number;

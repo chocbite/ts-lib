@@ -7,10 +7,9 @@ import {
 } from "#result";
 import type {
   StateArrayRead,
-  StateArrayWrite,
   StateArrayWriteInstruction,
 } from "./helpers/array";
-import type { StateObjectRead, StateObjectWrite } from "./helpers/object";
+import type { StateObjectRead } from "./helpers/object";
 import type {
   StateProxyREA,
   StateProxyREAW,
@@ -33,27 +32,23 @@ export type StateResult<T> = ResultNice<T>;
 
 /**Automatically maps array types to StateArrayRead and object record types to StateObjectRead when reading state values.
  * For primitive types and non-record objects, returns the type unchanged.*/
-export type StateReadType<RT> = 0 extends 1 & RT
-  ? RT
-  : RT extends readonly (infer E)[]
-    ? number extends RT["length"]
+export type StateReadType<T> = 0 extends 1 & T
+  ? T
+  : T extends readonly (infer E)[]
+    ? number extends T["length"]
       ? StateArrayRead<E>
-      : RT
-    : string extends keyof RT
-      ? StateObjectRead<RT[string & keyof RT]>
-      : RT;
+      : T
+    : string extends keyof T
+      ? StateObjectRead<T[string & keyof T]>
+      : T;
 
-/**Automatically maps array types to StateArrayWrite and object record types to StateObjectWrite when writing state values.
- * For primitive types and non-record objects, returns the type unchanged.*/
-export type StateWriteType<RT> = 0 extends 1 & RT
-  ? RT
-  : RT extends readonly (infer E)[]
-    ? number extends RT["length"]
-      ? StateArrayWrite<E>
-      : RT | StateArrayWriteInstruction<E>
-    : string extends keyof RT
-      ? StateObjectWrite<RT[string & keyof RT]>
-      : RT;
+/**What a state with values of type T is written with, the value itself, and for arrays also the write instructions of state.a.write.
+ * T is in it as it is, so a value read from the state, and in generic code a value of type T, can be written back.
+ * T is only the checked type of the conditional type, TypeScript relates two of them only when what follows extends is the same,
+ * so a state of a narrower type, like StateROS<"a">, still fits a wider one, like StateROS<string>*/
+export type StateWriteType<T> =
+  | T
+  | (T extends readonly (infer E)[] ? StateArrayWriteInstruction<E> : never);
 
 /**The result a state gives its subscribers, read from its read, so sub and unsub are the same in every kind of state
  * and can be called on the union types like StateREA, which gives the result of all its kinds*/
@@ -64,7 +59,7 @@ export type SubValue<S> = S extends {
   : never;
 
 /**Function used to subscribe to state changes
- * @template RT - The type of the state’s value when read.*/
+ * @template RRT - The result the state gives, of the type of its value*/
 export type StateSub<RRT extends StateResult<any>> = (value: RRT) => void;
 
 //###########################################################################################################################################################
@@ -90,7 +85,7 @@ type StateStructurePart<T, D extends 0[]> = D["length"] extends StateStructureDe
     ? StateStructureKey[]
     : unknown extends T
       ? StateStructureKey[]
-      : T extends StateBase<infer R, any, any>
+      : T extends StateBase<infer R, any>
         ? [] | StateStructurePart<ResultInferOk<R>, [...D, 0]>
         : T extends { [STATE_STRUCTURE_KEY](): infer W }
           ? StateStructurePart<W, [...D, 0]>
@@ -129,14 +124,14 @@ export type StateStructureSub<P = StateStructureKey[]> = (
 ) => void;
 
 export type StateInferResult<S extends State<any>> =
-  S extends StateROA<infer RT>
-    ? ResultOk<RT>
-    : S extends StateREA<infer RT>
-      ? StateResult<RT>
+  S extends StateROA<infer T>
+    ? ResultOk<T>
+    : S extends StateREA<infer T>
+      ? StateResult<T>
       : never;
 
 export type StateInferType<S extends State<any>> =
-  S extends State<infer RT> ? RT : never;
+  S extends State<infer T> ? T : never;
 
 export type StateInferSub<S extends State<any>> = StateSub<StateInferResult<S>>;
 
@@ -195,7 +190,7 @@ type StateJsonPart<T, D extends 0[] = []> = D["length"] extends StateJsonDepth
     ? true
     : T extends string | number | boolean | null
       ? true
-      : T extends StateBase<infer R, any, any>
+      : T extends StateBase<infer R, any>
         ? StateJsonPart<ResultInferOk<R>, [...D, 0]>
         : T extends { [STATE_STRUCTURE_KEY](): infer W }
           ? StateJsonPart<W, [...D, 0]>
@@ -217,10 +212,16 @@ type StateJsonPart<T, D extends 0[] = []> = D["length"] extends StateJsonDepth
 export type StateJsonCompatible<T> =
   false extends StateJsonPart<T> ? false : true;
 
+/**The value type of a state from the result it gives*/
+type ValueOf<RRT extends StateResult<any>> = ResultInferOk<RRT>;
+/**What a state giving results of type RRT is written with, see StateWriteType, for the state classes which know the result type*/
+export type StateWriteOf<RRT extends StateResult<any>> = StateWriteType<
+  ResultInferOk<RRT>
+>;
+
 export interface StateBase<
   RRT extends StateResult<any>,
   REL extends Option<StateRelated>,
-  WT,
 > {
   [STATE_KEY]: true;
 
@@ -283,44 +284,58 @@ export interface StateBase<
    * writable says if the state can be written at all, this can disable writing temporarily,
    * write and check give a not writable error while it is not true*/
   readonly write_enabled?: State<boolean>;
-  /** This attempts a write to the state, write is not guaranteed to succeed
+  /** This attempts a write to the state, write is not guaranteed to succeed.
+   * A state is written with its value type, see StateWriteType
    * @returns promise of result with error for the write*/
-  write?(value: WT): PromiseLike<StateResult<void>>;
+  write?(value: StateWriteType<ValueOf<RRT>>): PromiseLike<StateResult<void>>;
   /**Limits given value to valid range if possible returns None if not possible */
-  limit?(value: WT): PromiseLike<StateResult<WT>>;
+  limit?(
+    value: StateWriteType<ValueOf<RRT>>,
+  ): PromiseLike<StateResult<StateWriteType<ValueOf<RRT>>>>;
   /**Checks if the value is valid and returns reason for invalidity */
-  check?(value: WT): PromiseLike<StateResult<WT>>;
+  check?(
+    value: StateWriteType<ValueOf<RRT>>,
+  ): PromiseLike<StateResult<StateWriteType<ValueOf<RRT>>>>;
 
   /**Is state guarenteed to write synchronously, its write gate is then a sync state*/
   readonly wsync: boolean;
   /**Writes to the state synchronously, only when wsync is true, the value is set when it gives ok.
    * Like write it is not guaranteed to succeed*/
-  write_sync?(value: WT): StateResult<void>;
+  write_sync?(value: StateWriteType<ValueOf<RRT>>): StateResult<void>;
   /**Limits given value to valid range synchronously, only when wsync is true*/
-  limit_sync?(value: WT): StateResult<WT>;
+  limit_sync?(
+    value: StateWriteType<ValueOf<RRT>>,
+  ): StateResult<StateWriteType<ValueOf<RRT>>>;
   /**Checks if the value is valid synchronously, only when wsync is true*/
-  check_sync?(value: WT): StateResult<WT>;
+  check_sync?(
+    value: StateWriteType<ValueOf<RRT>>,
+  ): StateResult<StateWriteType<ValueOf<RRT>>>;
 }
+
+/**What a state of type S is written with, over every kind of a union like StateROSW.
+ * The writable proxy methods use it for the value a proxy without write can have, as a constraint on the type of the state they are called on,
+ * one on the type of the interface would make a state of a narrower type, like StateROSW<"a">, no longer fit a wider one, like StateROSW<string>*/
+type WriteOfState<S> = S extends { write(value: infer V): any } ? V : never;
 
 /**The kind of a state type, the most specific of the ten it fits.
  * Wrapped in [] so a union like StateREA is one kind, not one per member*/
-type KindOf<S> = [S] extends [StateROSWS<any, any, any>]
+type KindOf<S> = [S] extends [StateROSWS<any, any>]
   ? "ROSWS"
-  : [S] extends [StateRESWS<any, any, any>]
+  : [S] extends [StateRESWS<any, any>]
     ? "RESWS"
-    : [S] extends [StateROSW<any, any, any>]
+    : [S] extends [StateROSW<any, any>]
       ? "ROSW"
-      : [S] extends [StateRESW<any, any, any>]
+      : [S] extends [StateRESW<any, any>]
         ? "RESW"
-        : [S] extends [StateROAW<any, any, any>]
+        : [S] extends [StateROAW<any, any>]
           ? "ROAW"
-          : [S] extends [StateREAW<any, any, any>]
+          : [S] extends [StateREAW<any, any>]
             ? "REAW"
-            : [S] extends [StateROS<any, any, any>]
+            : [S] extends [StateROS<any, any>]
               ? "ROS"
-              : [S] extends [StateRES<any, any, any>]
+              : [S] extends [StateRES<any, any>]
                 ? "RES"
-                : [S] extends [StateROA<any, any, any>]
+                : [S] extends [StateROA<any, any>]
                   ? "ROA"
                   : "REA";
 type ReadKind<K> = K extends "ROSWS" | "ROSW" | "ROS"
@@ -341,7 +356,7 @@ type IsWS<K> = K extends "ROSWS" | "RESWS" ? true : false;
 /**The kind without sync writes, of a proxy with an async write form*/
 type DropWS<K> = K extends "ROSWS" ? "ROSW" : K extends "RESWS" ? "RESW" : K;
 /**The result a state of a kind gives*/
-type ResultOf<K, RT> = IsOk<K> extends true ? ResultOk<RT> : StateResult<RT>;
+type ResultOf<K, T> = IsOk<K> extends true ? ResultOk<T> : StateResult<T>;
 type IsWritable<K> = K extends
   "ROSWS" | "RESWS" | "ROSW" | "RESW" | "ROAW" | "REAW"
   ? true
@@ -351,61 +366,54 @@ type IsWritable<K> = K extends
  * as their proxy methods give owners which take them again*/
 export interface StateProxySource<
   RRT extends StateResult<any>,
-  WT,
-> extends StateBase<RRT, any, WT> {}
+> extends StateBase<RRT, any> {}
 /**A state of the kind a proxy of a kind follows*/
-type SourceOf<K, RT, WT> = StateProxySource<ResultOf<K, RT>, WT> &
+type SourceOf<K, T> = StateProxySource<ResultOf<K, T>> &
   (IsSync<K> extends true
-    ? { readonly rsync: true; get(): ResultOf<K, RT> }
+    ? { readonly rsync: true; get(): ResultOf<K, T> }
     : unknown) &
   (IsOk<K> extends true ? { readonly rok: true } : unknown) &
   (IsWritable<K> extends true
     ? {
         readonly writable: true;
-        write(value: WT): PromiseLike<StateResult<void>>;
+        write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
       }
     : unknown) &
   (IsWS<K> extends true
-    ? { readonly wsync: true; write_sync(value: WT): StateResult<void> }
+    ? {
+        readonly wsync: true;
+        write_sync(value: StateWriteType<T>): StateResult<void>;
+      }
     : unknown);
 /**The proxy of a kind with its owner, see the StateProxy types*/
-type ProxyOwner<K, SRC, RT, WT, T, W> = K extends "ROSWS"
-  ? StateProxyROSWS<SRC, RT, WT, T, W>
+type ProxyOwner<K, SRC, RT, T> = K extends "ROSWS"
+  ? StateProxyROSWS<SRC, RT, T>
   : K extends "RESWS"
-    ? StateProxyRESWS<SRC, RT, WT, T, W>
+    ? StateProxyRESWS<SRC, RT, T>
     : K extends "ROSW"
-      ? StateProxyROSW<SRC, RT, WT, T, W>
+      ? StateProxyROSW<SRC, RT, T>
       : K extends "RESW"
-        ? StateProxyRESW<SRC, RT, WT, T, W>
+        ? StateProxyRESW<SRC, RT, T>
         : K extends "ROAW"
-          ? StateProxyROAW<SRC, RT, WT, T, W>
+          ? StateProxyROAW<SRC, RT, T>
           : K extends "REAW"
-            ? StateProxyREAW<SRC, RT, WT, T, W>
+            ? StateProxyREAW<SRC, RT, T>
             : K extends "ROS"
-              ? StateProxyROS<SRC, RT, WT, T, W>
+              ? StateProxyROS<SRC, RT, T>
               : K extends "RES"
-                ? StateProxyRES<SRC, RT, WT, T, W>
+                ? StateProxyRES<SRC, RT, T>
                 : K extends "ROA"
-                  ? StateProxyROA<SRC, RT, WT, T, W>
-                  : StateProxyREA<SRC, RT, WT, T, W>;
+                  ? StateProxyROA<SRC, RT, T>
+                  : StateProxyREA<SRC, RT, T>;
 /**Read only proxies follow the read kind of the state, ROSW is followed as ROS*/
-type ReadProxy<S, K, RT, WT, T> = ProxyOwner<
+type ReadProxy<S, K, RT, T> = ProxyOwner<
   K,
-  SourceOf<ReadKind<KindOf<S>>, RT, WT>,
+  SourceOf<ReadKind<KindOf<S>>, RT>,
   RT,
-  WT,
-  T,
-  WT
+  T
 >;
 /**A writable proxy of kind K, following states of kind SK*/
-type WriteProxy<SK, K, RT, WT, T, W> = ProxyOwner<
-  K,
-  SourceOf<SK, RT, WT>,
-  RT,
-  WT,
-  T,
-  W
->;
+type WriteProxy<SK, K, RT, T> = ProxyOwner<K, SourceOf<SK, RT>, RT, T>;
 /**The kind of a writable proxy from the kind of the state, see the proxy methods.
  * sync and ok decide the kind, else it is the kind of the state, it writes synchronously when the state does*/
 type WriteKind<K, OK> =
@@ -428,7 +436,7 @@ type WriteKind<K, OK> =
         : K;
 
 /**What nested can get from its select, a state, the rest are plain values*/
-type StateLike = StateBase<any, any, any>;
+type StateLike = StateBase<any, any>;
 type NestedStates<R> = Extract<Exclude<R, undefined>, StateLike>;
 type NestedPlain<R> = Exclude<Exclude<R, undefined>, StateLike>;
 /**The value of a state, distributed over a union of states*/
@@ -437,22 +445,20 @@ type ValueOfState<X> = X extends {
 }
   ? ResultInferOk<RR>
   : never;
-/**The write type of a state, distributed over a union of states*/
-type WriteOfState<X> = X extends { write(value: infer W): any } ? W : never;
 /**The kind of state nested gives, from the kind of the state it is called on and what its select can give.
  * Sync when the state and every inner state are, plain values are sync and ok.
  * Ok when the state and every inner state are, and no inner state can be missing.
  * Writable when every inner value is a writable state*/
 type NestedKind<K, R> = [
   IsSync<K> extends true
-    ? [NestedStates<R>] extends [StateRES<any, any, any>]
+    ? [NestedStates<R>] extends [StateRES<any, any>]
       ? true
       : false
     : false,
   IsOk<K> extends true
     ? undefined extends R
       ? false
-      : [NestedStates<R>] extends [StateROA<any, any, any>]
+      : [NestedStates<R>] extends [StateROA<any, any>]
         ? true
         : false
     : false,
@@ -461,7 +467,7 @@ type NestedKind<K, R> = [
     : [NestedPlain<R>] extends [never]
       ? [NestedStates<R>] extends [never]
         ? false
-        : [NestedStates<R>] extends [StateREAW<any, any, any>]
+        : [NestedStates<R>] extends [StateREAW<any, any>]
           ? true
           : false
       : false,
@@ -472,25 +478,25 @@ type NestedKind<K, R> = [
       : [NestedPlain<R>] extends [never]
         ? [NestedStates<R>] extends [never]
           ? false
-          : [NestedStates<R>] extends [StateRESWS<any, any, any>]
+          : [NestedStates<R>] extends [StateRESWS<any, any>]
             ? true
             : false
         : false
     : false,
 ];
 /**The state type of a kind given as [sync, ok, writable, sync writes]*/
-type StateOfFlags<F, T, W> = F extends [true, true, true, true]
-  ? StateROSWS<T, Option<{}>, W>
+type StateOfFlags<F, T> = F extends [true, true, true, true]
+  ? StateROSWS<T>
   : F extends [true, false, true, true]
-    ? StateRESWS<T, Option<{}>, W>
+    ? StateRESWS<T>
     : F extends [true, true, true, boolean]
-      ? StateROSW<T, Option<{}>, W>
+      ? StateROSW<T>
       : F extends [true, false, true, boolean]
-        ? StateRESW<T, Option<{}>, W>
+        ? StateRESW<T>
         : F extends [false, true, true, boolean]
-          ? StateROAW<T, Option<{}>, W>
+          ? StateROAW<T>
           : F extends [false, false, true, boolean]
-            ? StateREAW<T, Option<{}>, W>
+            ? StateREAW<T>
             : F extends [true, true, false, boolean]
               ? StateROS<T>
               : F extends [true, false, false, boolean]
@@ -501,8 +507,7 @@ type StateOfFlags<F, T, W> = F extends [true, true, true, true]
 /**The state nested gives*/
 type Nested<S, R> = StateOfFlags<
   NestedKind<KindOf<S>, R>,
-  ValueOfState<NestedStates<R>> | NestedPlain<R>,
-  WriteOfState<NestedStates<R>>
+  ValueOfState<NestedStates<R>> | NestedPlain<R>
 >;
 
 /**The proxy methods of every state, they give the proxy with its owner, so it can be pointed at another state or get another transform.
@@ -511,7 +516,7 @@ type Nested<S, R> = StateOfFlags<
  * proxy: transform gets the result and gives a result, the proxy can fail, it is sync when the state is.
  * proxy_map: map gets the plain value, an error of the state is passed on as it is, the proxy is of the same kind as the state.
  * proxy_ok: transform gets the result and gives an ok result, handling the error of a state that can fail, the proxy is ok*/
-interface ProxyMethods<RT, WT> {
+interface ProxyMethods<RT> {
   /**A state of the state in the value of this state, select picks it from the value, like (person) => person.name.
    * Follows the inner state, and moves to the new one when the value of this state changes.
    * select can give a plain value, which is given as it is, or a state or plain value.
@@ -533,221 +538,242 @@ interface ProxyMethods<RT, WT> {
   proxy<S, T>(
     this: S,
     transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
-  ): ReadProxy<S, IsSync<KindOf<S>> extends true ? "RES" : "REA", RT, WT, T>;
+  ): ReadProxy<S, IsSync<KindOf<S>> extends true ? "RES" : "REA", RT, T>;
   /**A read only proxy of the state, map gets the plain value and an error of the state is passed on as it is,
    * the proxy is of the same kind as the state*/
   proxy_map<S, T>(
     this: S,
     map: (value: RT) => T,
-  ): ReadProxy<S, ReadKind<KindOf<S>>, RT, WT, T>;
+  ): ReadProxy<S, ReadKind<KindOf<S>>, RT, T>;
   /**A read only ok proxy of the state, transform gets the result and gives an ok result, handling the error of a state that can fail.
    * The proxy is sync when the state is*/
   proxy_ok<S, T>(
     this: S,
     transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
-  ): ReadProxy<S, IsSync<KindOf<S>> extends true ? "ROS" : "ROA", RT, WT, T>;
+  ): ReadProxy<S, IsSync<KindOf<S>> extends true ? "ROS" : "ROA", RT, T>;
 }
 
 /**proxy_w, proxy_w_map and proxy_ok_w of a writable state, writable proxies, like the read only ones.
- * Without write, writes, check and limit go to the state as they are, and the proxy has the write type of the state.
- * With write, see StateProxyWrite, the proxy can have a write type of its own, which needs write, W is only inferred from it.
+ * A proxy is written with its own value type, like every state.
+ * Without write, writes, check and limit go to the state as they are, so the value type of the proxy must be one the state can be written with,
+ * like the same type or a narrower one. A proxy that changes the type needs write, see StateProxyWrite.
  * The proxy writes synchronously when the state does, and write, if given, is a StateProxyWriteSync, which only those states take*/
-interface WriteProxyMethods<RT, WT> {
+interface WriteProxyMethods<RT> {
   /**A writable proxy of the state, transform gets the result and gives a result, the proxy can fail, it is sync when the state is.
    * Writes go to the state as they are, or through write, see StateProxyWrite*/
+  proxy_w<S, T extends WriteOfState<S>>(
+    this: S,
+    transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
+  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, false>, RT, T>;
+  proxy_w<S, T>(
+    this: S & { readonly wsync: true },
+    transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
+    write: StateProxyWriteSync<StateRESWS<RT>, StateWriteType<NoInfer<T>>>,
+  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, false>, RT, T>;
   proxy_w<S, T>(
     this: S,
     transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
-  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, false>, RT, WT, T, WT>;
-  proxy_w<S, T, W = WT>(
-    this: S & { readonly wsync: true },
-    transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
-    write: StateProxyWriteSync<StateRESWS<RT, any, WT>, W>,
-  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, false>, RT, WT, T, NoInfer<W>>;
-  proxy_w<S, T, W = WT>(
-    this: S,
-    transform: (value: ResultOf<KindOf<S>, RT>) => StateResult<T>,
-    write: StateProxyWrite<StateREAW<RT, any, WT>, W>,
+    write: StateProxyWrite<StateREAW<RT>, StateWriteType<NoInfer<T>>>,
   ): WriteProxy<
     DropWS<KindOf<S>>,
     DropWS<WriteKind<KindOf<S>, false>>,
     RT,
-    WT,
-    T,
-    NoInfer<W>
+    T
   >;
   /**A writable proxy of the state, map gets the plain value and an error of the state is passed on as it is,
    * the proxy is of the same kind as the state. Writes go to the state as they are, or through write, see StateProxyWrite*/
+  proxy_w_map<S, T extends WriteOfState<S>>(
+    this: S,
+    map: (value: RT) => T,
+  ): WriteProxy<KindOf<S>, KindOf<S>, RT, T>;
+  proxy_w_map<S, T>(
+    this: S & { readonly wsync: true },
+    map: (value: RT) => T,
+    write: StateProxyWriteSync<StateRESWS<RT>, StateWriteType<NoInfer<T>>>,
+  ): WriteProxy<KindOf<S>, KindOf<S>, RT, T>;
   proxy_w_map<S, T>(
     this: S,
     map: (value: RT) => T,
-  ): WriteProxy<KindOf<S>, KindOf<S>, RT, WT, T, WT>;
-  proxy_w_map<S, T, W = WT>(
-    this: S & { readonly wsync: true },
-    map: (value: RT) => T,
-    write: StateProxyWriteSync<StateRESWS<RT, any, WT>, W>,
-  ): WriteProxy<KindOf<S>, KindOf<S>, RT, WT, T, NoInfer<W>>;
-  proxy_w_map<S, T, W = WT>(
-    this: S,
-    map: (value: RT) => T,
-    write: StateProxyWrite<StateREAW<RT, any, WT>, W>,
-  ): WriteProxy<DropWS<KindOf<S>>, DropWS<KindOf<S>>, RT, WT, T, NoInfer<W>>;
+    write: StateProxyWrite<StateREAW<RT>, StateWriteType<NoInfer<T>>>,
+  ): WriteProxy<DropWS<KindOf<S>>, DropWS<KindOf<S>>, RT, T>;
   /**A writable ok proxy of the state, like proxy_ok.
    * Writes go to the state as they are, or through write, see StateProxyWrite*/
+  proxy_ok_w<S, T extends WriteOfState<S>>(
+    this: S,
+    transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
+  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, true>, RT, T>;
+  proxy_ok_w<S, T>(
+    this: S & { readonly wsync: true },
+    transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
+    write: StateProxyWriteSync<StateRESWS<RT>, StateWriteType<NoInfer<T>>>,
+  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, true>, RT, T>;
   proxy_ok_w<S, T>(
     this: S,
     transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
-  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, true>, RT, WT, T, WT>;
-  proxy_ok_w<S, T, W = WT>(
-    this: S & { readonly wsync: true },
-    transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
-    write: StateProxyWriteSync<StateRESWS<RT, any, WT>, W>,
-  ): WriteProxy<KindOf<S>, WriteKind<KindOf<S>, true>, RT, WT, T, NoInfer<W>>;
-  proxy_ok_w<S, T, W = WT>(
-    this: S,
-    transform: (value: ResultOf<KindOf<S>, RT>) => ResultOk<T>,
-    write: StateProxyWrite<StateREAW<RT, any, WT>, W>,
+    write: StateProxyWrite<StateREAW<RT>, StateWriteType<NoInfer<T>>>,
   ): WriteProxy<
     DropWS<KindOf<S>>,
     DropWS<WriteKind<KindOf<S>, true>>,
     RT,
-    WT,
-    T,
-    NoInfer<W>
+    T
   >;
 }
 
-interface REA<RT, REL extends Option<StateRelated>, WT>
-  extends StateBase<StateResult<RT>, REL, WT>, ProxyMethods<RT, WT> {
+interface REA<T, REL extends Option<StateRelated>>
+  extends StateBase<StateResult<T>, REL>, ProxyMethods<T> {
   readonly rsync: false;
   readonly rok: false;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface ROA<RT, REL extends Option<StateRelated>, WT>
-  extends StateBase<ResultOk<RT>, REL, WT>, ProxyMethods<RT, WT> {
+interface ROA<T, REL extends Option<StateRelated>>
+  extends StateBase<ResultOk<T>, REL>, ProxyMethods<T> {
   readonly rsync: false;
   readonly rok: true;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface RES<RT, REL extends Option<StateRelated>, WT>
-  extends StateBase<StateResult<RT>, REL, WT>, ProxyMethods<RT, WT> {
+interface RES<T, REL extends Option<StateRelated>>
+  extends StateBase<StateResult<T>, REL>, ProxyMethods<T> {
   readonly rsync: true;
-  get(): StateResult<RT>;
+  get(): StateResult<T>;
   readonly rok: false;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface ROS<RT, REL extends Option<StateRelated>, WT>
-  extends StateBase<ResultOk<RT>, REL, WT>, ProxyMethods<RT, WT> {
+interface ROS<T, REL extends Option<StateRelated>>
+  extends StateBase<ResultOk<T>, REL>, ProxyMethods<T> {
   readonly rsync: true;
-  get(): ResultOk<RT>;
+  get(): ResultOk<T>;
   readonly rok: true;
-  ok(): RT;
+  ok(): T;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface REAW<RT, REL extends Option<StateRelated>, WT>
+interface REAW<T, REL extends Option<StateRelated>>
   extends
-    StateBase<StateResult<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<StateResult<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: false;
   readonly rok: false;
   readonly writable: true;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: false;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
 }
 
-interface ROAW<RT, REL extends Option<StateRelated>, WT>
+interface ROAW<T, REL extends Option<StateRelated>>
   extends
-    StateBase<ResultOk<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<ResultOk<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: false;
   readonly rok: true;
   readonly writable: true;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: false;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
 }
 
-interface RESW<RT, REL extends Option<StateRelated>, WT>
+interface RESW<T, REL extends Option<StateRelated>>
   extends
-    StateBase<StateResult<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<StateResult<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: true;
-  get(): StateResult<RT>;
+  get(): StateResult<T>;
   readonly rok: false;
   readonly writable: true;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: false;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
 }
 
-interface ROSW<RT, REL extends Option<StateRelated>, WT>
+interface ROSW<T, REL extends Option<StateRelated>>
   extends
-    StateBase<ResultOk<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<ResultOk<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: true;
-  get(): ResultOk<RT>;
+  get(): ResultOk<T>;
   readonly rok: true;
-  ok(): RT;
+  ok(): T;
   readonly writable: true;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: false;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
 }
 
-interface RESWS<RT, REL extends Option<StateRelated>, WT>
+interface RESWS<T, REL extends Option<StateRelated>>
   extends
-    StateBase<StateResult<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<StateResult<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: true;
-  get(): StateResult<RT>;
+  get(): StateResult<T>;
   readonly rok: false;
   readonly writable: true;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: true;
   readonly write_enabled?: StateRES<boolean>;
-  write_sync(value: WT): StateResult<void>;
-  limit_sync(value: WT): StateResult<WT>;
-  check_sync(value: WT): StateResult<WT>;
+  write_sync(value: StateWriteType<T>): StateResult<void>;
+  limit_sync(value: StateWriteType<T>): StateResult<StateWriteType<T>>;
+  check_sync(value: StateWriteType<T>): StateResult<StateWriteType<T>>;
 }
 
-interface ROSWS<RT, REL extends Option<StateRelated>, WT>
+interface ROSWS<T, REL extends Option<StateRelated>>
   extends
-    StateBase<ResultOk<RT>, REL, WT>,
-    ProxyMethods<RT, WT>,
-    WriteProxyMethods<RT, WT> {
+    StateBase<ResultOk<T>, REL>,
+    ProxyMethods<T>,
+    WriteProxyMethods<T> {
   readonly rsync: true;
-  get(): ResultOk<RT>;
+  get(): ResultOk<T>;
   readonly rok: true;
-  ok(): RT;
+  ok(): T;
   readonly writable: true;
-  write(value: WT): PromiseLike<StateResult<void>>;
-  limit(value: WT): PromiseLike<StateResult<WT>>;
-  check(value: WT): PromiseLike<StateResult<WT>>;
+  write(value: StateWriteType<T>): PromiseLike<StateResult<void>>;
+  limit(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
+  check(
+    value: StateWriteType<T>,
+  ): PromiseLike<StateResult<StateWriteType<T>>>;
   readonly wsync: true;
   readonly write_enabled?: StateRES<boolean>;
-  write_sync(value: WT): StateResult<void>;
-  limit_sync(value: WT): StateResult<WT>;
-  check_sync(value: WT): StateResult<WT>;
+  write_sync(value: StateWriteType<T>): StateResult<void>;
+  limit_sync(value: StateWriteType<T>): StateResult<StateWriteType<T>>;
+  check_sync(value: StateWriteType<T>): StateResult<StateWriteType<T>>;
 }
 
 //###########################################################################################################################################################
@@ -757,91 +783,68 @@ interface ROSWS<RT, REL extends Option<StateRelated>, WT>
 //        | |    \   / |  ___/|  __|  \___ \
 //        | |     | |  | |    | |____ ____) |
 //        |_|     |_|  |_|    |______|_____/
+//A state is written with its value type, see StateWriteType
 
-export type State<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> =
-  | StateREA<RT, REL, WT>
-  | StateROA<RT, REL, WT>
-  | StateRES<RT, REL, WT>
-  | StateROS<RT, REL, WT>
-  | StateREAW<RT, REL, WT>
-  | StateROAW<RT, REL, WT>
-  | StateRESW<RT, REL, WT>
-  | StateROSW<RT, REL, WT>;
+export type State<T, REL extends Option<StateRelated> = Option<{}>> =
+  | StateREA<T, REL>
+  | StateROA<T, REL>
+  | StateRES<T, REL>
+  | StateROS<T, REL>
+  | StateREAW<T, REL>
+  | StateROAW<T, REL>
+  | StateRESW<T, REL>
+  | StateROSW<T, REL>;
 
-export type StateREA<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> =
-  | REA<RT, REL, WT>
-  | StateREAW<RT, REL, WT>
-  | StateROA<RT, REL, WT>
-  | StateROS<RT, REL, WT>
-  | StateRES<RT, REL, WT>;
+export type StateREA<T, REL extends Option<StateRelated> = Option<{}>> =
+  | REA<T, REL>
+  | StateREAW<T, REL>
+  | StateROA<T, REL>
+  | StateROS<T, REL>
+  | StateRES<T, REL>;
 
-export type StateROA<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = ROA<RT, REL, WT> | StateROAW<RT, REL, WT> | StateROS<RT, REL, WT>;
+export type StateROA<T, REL extends Option<StateRelated> = Option<{}>> =
+  | ROA<T, REL>
+  | StateROAW<T, REL>
+  | StateROS<T, REL>;
 
-export type StateRES<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RES<RT, REL, WT> | StateRESW<RT, REL, WT> | StateROS<RT, REL, WT>;
+export type StateRES<T, REL extends Option<StateRelated> = Option<{}>> =
+  | RES<T, REL>
+  | StateRESW<T, REL>
+  | StateROS<T, REL>;
 
-export type StateROS<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = ROS<RT, REL, WT> | StateROSW<RT, REL, WT>;
+export type StateROS<T, REL extends Option<StateRelated> = Option<{}>> =
+  | ROS<T, REL>
+  | StateROSW<T, REL>;
 
-export type StateREAW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> =
-  | REAW<RT, REL, WT>
-  | StateROAW<RT, REL, WT>
-  | StateROSW<RT, REL, WT>
-  | StateRESW<RT, REL, WT>;
+export type StateREAW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | REAW<T, REL>
+  | StateROAW<T, REL>
+  | StateROSW<T, REL>
+  | StateRESW<T, REL>;
 
-export type StateROAW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = ROAW<RT, REL, WT> | StateROSW<RT, REL, WT>;
+export type StateROAW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | ROAW<T, REL>
+  | StateROSW<T, REL>;
 
-export type StateRESW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RESW<RT, REL, WT> | StateROSW<RT, REL, WT> | StateRESWS<RT, REL, WT>;
+export type StateRESW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | RESW<T, REL>
+  | StateROSW<T, REL>
+  | StateRESWS<T, REL>;
 
-export type StateROSW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = ROSW<RT, REL, WT> | StateROSWS<RT, REL, WT>;
+export type StateROSW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | ROSW<T, REL>
+  | StateROSWS<T, REL>;
 
 /**A writable sync state that writes synchronously, see write_sync, its write gate is a sync state*/
-export type StateRESWS<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RESWS<RT, REL, WT> | StateROSWS<RT, REL, WT>;
+export type StateRESWS<T, REL extends Option<StateRelated> = Option<{}>> =
+  | RESWS<T, REL>
+  | StateROSWS<T, REL>;
 
 /**A writable sync ok state that writes synchronously, see write_sync, its write gate is a sync state*/
 export type StateROSWS<
-  RT,
+  T,
   REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = ROSWS<RT, REL, WT>;
+> = ROSWS<T, REL>;
 
 //###########################################################################################################################################################
 //       _____ _______    _______ ______    ____  _____   __      __     _
@@ -854,68 +857,48 @@ export type StateROSWS<
 //The value type must not itself be a state, as it could not be told apart from the state
 
 /**An initial value or any state */
-export type StateOrVal<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | State<RT, REL, WT>;
+export type StateOrVal<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | State<T, REL>;
 /**An initial value or an async errorable state */
-export type StateOrValREA<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateREA<RT, REL, WT>;
+export type StateOrValREA<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateREA<T, REL>;
 /**An initial value or an async ok state */
-export type StateOrValROA<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateROA<RT, REL, WT>;
+export type StateOrValROA<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateROA<T, REL>;
 /**An initial value or a sync errorable state */
-export type StateOrValRES<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateRES<RT, REL, WT>;
+export type StateOrValRES<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateRES<T, REL>;
 /**An initial value or a sync ok state */
-export type StateOrValROS<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateROS<RT, REL, WT>;
+export type StateOrValROS<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateROS<T, REL>;
 /**An initial value or a writable async errorable state */
-export type StateOrValREAW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateREAW<RT, REL, WT>;
+export type StateOrValREAW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateREAW<T, REL>;
 /**An initial value or a writable async ok state */
-export type StateOrValROAW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateROAW<RT, REL, WT>;
+export type StateOrValROAW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateROAW<T, REL>;
 /**An initial value or a writable sync errorable state */
-export type StateOrValRESW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateRESW<RT, REL, WT>;
+export type StateOrValRESW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateRESW<T, REL>;
 /**An initial value or a writable sync errorable state that writes synchronously */
 export type StateOrValRESWS<
-  RT,
+  T,
   REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateRESWS<RT, REL, WT>;
+> = T | StateRESWS<T, REL>;
 /**An initial value or a writable sync ok state that writes synchronously */
 export type StateOrValROSWS<
-  RT,
+  T,
   REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateROSWS<RT, REL, WT>;
+> = T | StateROSWS<T, REL>;
 /**An initial value or a writable sync ok state */
-export type StateOrValROSW<
-  RT,
-  REL extends Option<StateRelated> = Option<{}>,
-  WT = unknown,
-> = RT | StateROSW<RT, REL, WT>;
+export type StateOrValROSW<T, REL extends Option<StateRelated> = Option<{}>> =
+  | T
+  | StateROSW<T, REL>;

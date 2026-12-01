@@ -103,7 +103,7 @@ function log_box(parent: HTMLElement, label: string) {
     write_log(`left [${left.ok().join(",")}] right [${right.ok().join(",")}] total ${left.ok().length + right.ok().length}`);
   left.sub(show);
   right.sub(show);
-  const move = (from: StateROSWS<number[], any, any>, to: StateROSWS<number[], any, any>, name: string) => {
+  const move = (from: StateROSWS<number[], any>, to: StateROSWS<number[], any>, name: string) => {
     const list = from.ok();
     if (!list.length) return write_log(`${name}: nothing to move`);
     const item = list[0]!;

@@ -376,7 +376,7 @@ export interface ListContainerOptions<T extends {}, R, K> extends BaseOptions {
    * A fixed value is kept by the list and changed by the user, without it the list starts with none selected
    * A writable state is written with array write instructions when the user changes the selection, so it must apply them, like a local writable state
    * A read only state is only shown, a change by the user is refused with a warning */
-  selected?: K[] | StateREA<K[], any, any>;
+  selected?: K[] | StateREA<K[], any>;
   /**Text the rows are searched for, an input the user changes like selected
    * A fixed value is where the search starts and the search bar changes it, a writable state is written by the search bar, a read only state locks the bar
    * Each row answers with its search row option, or matches when the text is in one of its values or its key field text, an empty or blank text shows all rows */
@@ -1952,7 +1952,7 @@ class Container<
   }
 
   /**A fixed value becomes a state of the list the user changes, a state is followed and written when writable */
-  #set_selected(selected: K[] | StateREA<K[], any, any>) {
+  #set_selected(selected: K[] | StateREA<K[], any>) {
     const selection = this.#selection;
     if (!selection) {
       console.error("List has no selection configuration", this);

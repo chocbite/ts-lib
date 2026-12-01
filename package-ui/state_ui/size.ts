@@ -11,7 +11,7 @@ export interface StateUISize {
 }
 
 /**One dimension of the size of an element, observing the element while it or the other dimension has subscribers*/
-class SizeState extends state.class<ResultOk<number>, never, OptionNone> {
+class SizeState extends state.class<ResultOk<number>, OptionNone> {
   #value = ok(0);
   readonly #sizes: ElementSizes;
   constructor(sizes: ElementSizes) {

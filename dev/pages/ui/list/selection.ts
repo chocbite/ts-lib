@@ -44,7 +44,7 @@ function sel_tree(amount: number, depth: number, base = 0): SelItem[] {
 }
 
 /**Selection state of the app, given to lists as their selected input */
-type SelState = StateROSW<number[], Option<{}>, number[]>;
+type SelState = StateROSW<number[], Option<{}>>;
 const sel_state = (keys: number[] = []): SelState => state.ok_w(keys);
 
 /**Adds a line under the list that shows the selected keys */

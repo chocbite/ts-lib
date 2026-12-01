@@ -71,7 +71,7 @@ describe("sub and unsub keep working where states are used", function () {
     const d: StateROA<number> = ros;
     const e: StateREA<number | undefined> = ros;
     const f: State<unknown> = ros;
-    const g: State<number, any, any> = rosw;
+    const g: State<number, any> = rosw;
     expect([a, b, c, d, e, f, g].length).toBe(7);
   });
   it("assigns objects, records and arrays holding states", function () {

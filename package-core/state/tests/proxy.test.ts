@@ -325,7 +325,7 @@ describe("Proxy features", function () {
       await proxy.write("7");
       expect(inner.get()).toEqual(ok(7));
       expect(proxy.ok()).toBe("7");
-      expectTypeOf(proxy).toMatchTypeOf<StateROSW<string, any, string>>();
+      expectTypeOf(proxy).toMatchTypeOf<StateROSW<string, any>>();
     });
     it("runs write, check and limit behind the write gate of the source", async function () {
       const inner = st.rosw(ok(1), true);
@@ -351,7 +351,7 @@ describe("Proxy features", function () {
       expect(calls).toBe(0);
     });
     it("has the write form as a type", function () {
-      expectTypeOf<StateProxyWrite<StateROSW<number, any, number>, string>>()
+      expectTypeOf<StateProxyWrite<StateROSW<number, any>, string>>()
         .toHaveProperty("write");
     });
   });
@@ -632,7 +632,7 @@ describe("Writable proxy methods of states", { timeout: 100 }, function () {
     expect((await checked.write(12)).ok).toBe(true);
     expect(source.ok()).toBe(12);
     expect(checked.get().err).toBe(true);
-    expectTypeOf(checked).toMatchTypeOf<StateRESW<number, Option<{}>, number>>();
+    expectTypeOf(checked).toMatchTypeOf<StateRESW<number, Option<{}>>>();
   });
 
   it("proxy_w makes an async writable state from an async one", async function () {
@@ -640,7 +640,7 @@ describe("Writable proxy methods of states", { timeout: 100 }, function () {
     const proxied = source.proxy_w((result) => result.map((value) => value * 3));
     expect(proxied.rsync).toBe(false);
     expect(await proxied.read()).toEqual(ok(6));
-    expectTypeOf(proxied).toMatchTypeOf<StateREAW<number, Option<{}>, number>>();
+    expectTypeOf(proxied).toMatchTypeOf<StateREAW<number, Option<{}>>>();
   });
 
   it("proxy_w_map keeps the kind of the state and its write type", async function () {
@@ -650,11 +650,11 @@ describe("Writable proxy methods of states", { timeout: 100 }, function () {
     expect(doubled.ok()).toBe(4);
     await doubled.write(7);
     expect(source.ok()).toBe(7);
-    expectTypeOf(doubled).toMatchTypeOf<StateROSW<number, Option<{}>, number>>();
+    expectTypeOf(doubled).toMatchTypeOf<StateROSW<number, Option<{}>>>();
     const async_ok = st.roaw<number>(() => sleep(1, ok(1)), true).proxy_w_map((value) => value + 1);
     expect(async_ok.rok).toBe(true);
     expect(await async_ok.read()).toEqual(ok(2));
-    expectTypeOf(async_ok).toMatchTypeOf<StateROAW<number, Option<{}>, number>>();
+    expectTypeOf(async_ok).toMatchTypeOf<StateROAW<number, Option<{}>>>();
   });
 
   it("passes the error of a state that can fail on as it is with proxy_w_map", function () {
@@ -662,7 +662,7 @@ describe("Writable proxy methods of states", { timeout: 100 }, function () {
     const source = st.resw<number>(error, true);
     const doubled = source.proxy_w_map((value) => value * 2);
     expect(doubled.get()).toBe(error);
-    expectTypeOf(doubled).toMatchTypeOf<StateRESW<number, Option<{}>, number>>();
+    expectTypeOf(doubled).toMatchTypeOf<StateRESW<number, Option<{}>>>();
   });
 
   it("takes a write form, which gives the proxy a write type of its own", async function () {
@@ -675,20 +675,20 @@ describe("Writable proxy methods of states", { timeout: 100 }, function () {
     expect(source.ok()).toBe(8);
     expect(text.ok()).toBe("8");
     expect((await text.check("x")).err).toBe(true);
-    expectTypeOf(text).toMatchTypeOf<StateROSW<string, Option<{}>, string>>();
+    expectTypeOf(text).toMatchTypeOf<StateROSW<string, Option<{}>>>();
     const checked = source.proxy_w((result) => ok(result.value > 0), {
       write: (value: boolean, state) => state.write(value ? 1 : 0),
     });
     await checked.write(false);
     expect(source.ok()).toBe(0);
-    expectTypeOf(checked).toMatchTypeOf<StateRESW<boolean, Option<{}>, boolean>>();
+    expectTypeOf(checked).toMatchTypeOf<StateRESW<boolean, Option<{}>>>();
   });
 
   it("needs the write form for another write type, and is only on writable states", function () {
     const compile_only = () => {
       const source = st.rosw(ok(1), true);
       // @ts-expect-error a write type of its own needs the write form
-      const text: StateROSW<string, Option<{}>, string> = source.proxy_w_map((value) => String(value));
+      const text: StateROSW<string, Option<{}>> = source.proxy_w_map((value) => String(value));
       return text;
     };
     expect(compile_only).toBeTypeOf("function");
@@ -774,7 +774,7 @@ describe("proxy_ok", function () {
   it("proxy_ok_w writes to the state", async function () {
     const source = st.from_w(1);
     const shown = source.proxy_ok_w((v) => (v.ok ? v : ok(0)));
-    expectTypeOf(shown).toMatchTypeOf<StateROSW<number, any, number>>();
+    expectTypeOf(shown).toMatchTypeOf<StateROSW<number, any>>();
     await shown.write(4);
     expect(source.get()).toEqual(ok(4));
   });

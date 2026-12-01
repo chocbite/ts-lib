@@ -196,7 +196,7 @@ describe("nested writes to the inner state", function () {
     const bob = person("Bob");
     const selected = st.ok_w(ada);
     const name = selected.nested((p) => p.name);
-    expectTypeOf(name).toMatchTypeOf<StateROSW<string, any, string>>();
+    expectTypeOf(name).toMatchTypeOf<StateROSW<string, any>>();
     expect(name.writable).toBe(true);
     expect(await name.write("Ada L")).toEqual(ok(undefined));
     expect(ada.name.ok()).toBe("Ada L");

@@ -181,19 +181,20 @@ The fetch parser makes these kinds, in `parse.fetch.errors`:
 | ----------------------- | ------------------------------------------------------------------------------------------------ |
 | `"n"`, `"?s"`, …        | A read-only state of the member.                                                                 |
 | `"nw"`, `"?sw"`, …      | A writable state of the member, see [Writing](#writing).                                         |
-| `"nwo"`, `["?", "nwo", () => v]` | A write-only state, the server doesn't send the member, see [Write-only members](#write-only-members). |
+| `["?", "nwo", () => v]` | A write-only state, the server doesn't send the member, see [Write-only members](#write-only-members). |
 | `["wo", {}]`            | A write-only command without parameters, written as `{}`, see [Written whole](#written-whole). |
 | `{ key: spec }`         | An object with a node per key.                                                                   |
 | `["{}", spec]`          | An object that gives a node for any key you read.                                                |
 | `[3, spec]`             | A real array of 3 nodes, and the whole array under `FETCH_PARSE`, see the note on primitive items below. `[3, spec, { start }]` gives it a start of its own, see `array_start` in [Writing](#writing). |
 | `["n", "sw"]`         | A tuple: a real array with a state per position, `point[0]`, and the whole tuple under `FETCH_PARSE`. |
-| `[0, spec]`             | A state of the array of item nodes, plus index access, see [Dynamic arrays](#dynamic-arrays).    |
+| `[0, spec]`             | A state of the array of item nodes, plus index access, and the plain array under `FETCH_PARSE`, see [Dynamic arrays](#dynamic-arrays). |
 | `["?", spec]`           | What `spec` gives. Everything in it reads `undefined` while the member is missing.               |
 | `["?", spec, () => v]`  | What `spec` gives, filled in by the default while the member is missing.                         |
 | function or parser      | One read-only state of the parsed member.                                                        |
 
-- **A container's own value:** every object, record, tuple, fixed array and fixed-array item also has the state of its whole value under the `FETCH_PARSE` symbol, `device.settings[FETCH_PARSE]`. On the root, `device[FETCH_PARSE]` is the state of the whole response. Schema keys never collide with it. For a container with writable or write-only members it also writes the container whole, and for a write-only container it only does that, see [Written whole](#written-whole).
-- **Primitive items of a fixed array** are wrapped, so their state is `fixed[0][FETCH_PARSE]`.
+- **A container's own value:** every object, record, tuple, fixed array, fixed-array item and dynamic array also has the state of its whole value under the `FETCH_PARSE` symbol, `device.settings[FETCH_PARSE]`. On the root, `device[FETCH_PARSE]` is the state of the whole response. Schema keys never collide with it. When everything in a container can be written, it also writes the container whole, see [Written whole](#written-whole).
+- **Every state is written with the type it reads**, see [Writing with the value type](../state/README.md#writing-with-the-value-type), so a write-only member has a default to read and a container is only written whole when everything in it can be written.
+- **Primitive items of a fixed array** are wrapped, so their state is `fixed[0][FETCH_PARSE]`. That covers type strings, also optional, with a default or write-only.
 - **A missing optional member reads as `undefined`.** That covers a `"?n"` the server leaves out and everything in a missing `["?", spec]`. A missing optional dynamic array has no items. A missing required member, such as a record key the server doesn't have, reads as a `MEMBER_MISSING` error.
 
 ### Writing
@@ -203,7 +204,7 @@ A type string ending in `w` makes the member writable. A schema with writable me
 - **A write sends a partial object** with only the changed value at its path: `device.settings.eco.write(true)` calls `write({ settings: { eco: true } })`.
 - **`write` returns `PromiseLike<Result<unknown, NiceError>>`.** The ok value isn't used. An error is the write's result, and form elements show it as a warning. A throw is a bug, see [Errors and bugs](#errors-and-bugs).
 - **Nothing changes locally until the next poll** shows what the server kept.
-- **A container with writable members can be written whole** in one payload, through its `FETCH_PARSE` state, see [Written whole](#written-whole).
+- **A container whose members can all be written can be written whole** in one payload, through its `FETCH_PARSE` state, see [Written whole](#written-whole).
 - **Writable states have `limit` and `check`** like any state, so every form element can write through them.
 - **`array_start`** is added to every array index a write sends, for servers that count from 1. With `array_start: 1`, writing the first pump sends `{ pumps: { 1: { name } } }`, and an `encode` function gets the shifted index too. Reading isn't affected, since received arrays are JSON arrays. A `"all"` array is sent whole, so only indexes outside it are shifted. The default is 0.
 
@@ -216,12 +217,12 @@ A type string ending in `w` makes the member writable. A schema with writable me
 
 ### Write-only members
 
-A type string ending in `wo` is a member the server takes in writes but doesn't send, like a command, a PIN or a setting it doesn't report back.
+A type string ending in `wo` is a member the server takes in writes but doesn't send, like a command, a PIN or a setting it doesn't report back. It always has a default, its state reads it until the member is written: `["?", "nwo", () => 0]`.
 
 ```ts
 const device = make_fetch_parser(() => "/api/device", 1000, {
   name: "sw",
-  restart: "bwo", // reads undefined, writes boolean
+  restart: ["?", "bwo", () => false, { reset: true }], // reads false, back to false after every write
   boost: ["?", "nwo", () => 0], // reads 0, then the last value written
   pin: ["?", "swo", () => "", { reset: true }], // reads "", back to "" after every write
 }, { write });
@@ -232,37 +233,37 @@ device.restart.write(true); // write({ restart: true })
 - **Parsing leaves the member out.** A response without it parses, and if the server sends it anyway it's ignored. It isn't in the value of its object either: `device[FETCH_PARSE]` reads `{ name }`.
 - **A write is sent like the write of a writable member**, a partial object at its path, with `write_debounce`, `array_start`, `encode` and keyed items as described above.
 - **The state is local and never fetches.** Subscribing to it doesn't start polling.
-- **What it reads:**
-  - **Without a default** it always reads `undefined`.
-  - **With a default,** `["?", "nwo", () => v]`, it reads the default, which must be of the write type, `make_fetch_parser` throws otherwise, as nothing parses it. A written value is read at once, so an input shows what you sent, also while `write_debounce` collects it. When the write finishes, the state reads the last value written successfully, so a failed write goes back to the one before it.
+- **What it reads:** the default, which must be of the type of the type string, `make_fetch_parser` throws otherwise, as nothing parses it. A written value is read at once, so an input shows what you sent, also while `write_debounce` collects it. When the write finishes, the state reads the last value written successfully, so a failed write goes back to the one before it.
   - **With `{ reset: true }`** as the fourth entry, the state reads the default again when a write finishes, whether it succeeded or failed. This suits PINs and commands.
+- **The default is required.** A write-only type string alone, `"nwo"`, or `["?", "nwo"]` without a default throws, and so does a `?` in the type string, `["?", "?nwo", () => 0]`, as a member with a default is never missing.
 - **When writes overlap,** only the last one decides what the state reads when it finishes.
-- **Write-only containers:** a fixed array, tuple, record or object of only write-only members is write-only as a whole. The server doesn't send it, so it's left out of parsing. Its members can be written one by one, `passcode: [3, "swo"]` writes `{ passcode: { 2: "1234" } }` through `passcode[2][FETCH_PARSE]`, as primitive items of a fixed array are wrapped, or the container is written whole, see [Written whole](#written-whole). Its `FETCH_PARSE` state reads `undefined`.
-- **Only as a member of an object or in a write-only container,** also inside the items of a dynamic array. A received tuple, fixed array or dynamic array can't have write-only items, as the server sends every position, and nothing in an `"all"` array can be write-only, as it sends the whole array built from the received value. `make_fetch_parser` throws for these.
+- **Write-only containers:** a fixed array, record or object of only write-only members is write-only as a whole, so is a root of only write-only members. The server doesn't send it, so it's left out of parsing. Its members can be written one by one, `passcode: [3, ["?", "swo", () => ""]]` writes `{ passcode: { 2: "1234" } }` through `passcode[2][FETCH_PARSE]`, as primitive items of a fixed array are wrapped, or the container is written whole, see [Written whole](#written-whole).
+- **Only as a member of an object or in a write-only container,** also inside the items of a dynamic array. A received tuple, fixed array or dynamic array can't have write-only items, as the server sends every position, and nothing in an `"all"` array can be write-only, as it sends the whole array built from the received value. A list of write-only members is a union, not a tuple, as its entries aren't type strings, so there are no write-only tuples, use a fixed array or an object. `make_fetch_parser` throws for these.
 
 ### Written whole
 
-The `FETCH_PARSE` state of a container with writable or write-only members writes the container whole, as one payload. That suits values that belong together, like a setpoint whose limits the server checks against each other, and commands whose parameters belong together, which the server must get in one request. `["wo", {}]` is a command without parameters, sent as an empty object.
+The `FETCH_PARSE` state of a container whose members can all be written writes the container whole, as one payload. That suits values that belong together, like a setpoint whose limits the server checks against each other, and commands whose parameters belong together, which the server must get in one request. `["wo", {}]` is a command without parameters, sent as an empty object.
 
 ```ts
 const data = make_fetch_parser(() => "/api/batch", 1000, {
   amount: "n",
   setpoint: { min: "nw", max: "nw", unit: "sw", note: "?sw" },
-  move: { start: "nwo", end: "nwo", offset: "nwo" },
-  auto: { start: "nwo", count: "?nwo" },
+  move: { start: ["?", "nwo", () => 0], end: ["?", "nwo", () => 0], offset: ["?", "nwo", () => 0] },
+  auto: { start: ["?", "nwo", () => 0], count: ["?", "nwo", () => 1] },
   delete_all: ["wo", {}],
 }, { write });
 
 data.setpoint[FETCH_PARSE].write({ min: 1, max: 9, unit: "m" });  // write({ setpoint: { min: 1, max: 9, unit: "m" } })
 data.move[FETCH_PARSE].write({ start: 3, end: 9, offset: -2 }); // write({ move: { start: 3, end: 9, offset: -2 } })
-data.auto[FETCH_PARSE].write({ start: 1 });                      // write({ auto: { start: 1 } })
+data.auto[FETCH_PARSE].write({ start: 1, count: 1 });            // write({ auto: { start: 1, count: 1 } })
 data.delete_all[FETCH_PARSE].write({});                          // write({ delete_all: {} })
 ```
 
-- **Which containers:** an object, record, fixed array or tuple with at least one member a whole write writes: a writable or write-only member, a command, or a container with such members. The root is one too, `data[FETCH_PARSE].write(…)` writes all of it. Dynamic arrays, parsers, unions and tuples with a read-only position aren't written whole, and a container with nothing else keeps a read-only state. The items of a dynamic array are containers like any other.
-- **The write type is those members with their write types.** Read-only members and dynamic arrays aren't in it. Every member is required, except one with a `?` prefix, `"?sw"`, `"?nwo"`, `["?", spec]` or `["?", spec, () => v]`, which a whole write can leave out. A missing, extra or wrong member is a type error. The prefix only matters to the whole write, the member's own state writes as before. A command without parameters takes `{}`.
-- **Only those members are sent,** at the paths their own writes use, so `array_start`, `start` and keyed items apply like for a member write. A fixed array or tuple is sent as an object of positions, `{ passcode: { 1: "a", 2: "b", 3: "c" } }` with `array_start: 1`. An item of a `"all"` array sends the whole array with the written members set in it, like a member write in it.
-- **What it reads:** a received container reads its received value, and nothing changes locally until the next poll, like for a member write. A write-only container reads `undefined`. The member states stay, and a whole write doesn't change what they read.
+- **Which containers:** a received object, record, fixed array or tuple whose received members can all be written: writable type strings, or containers of only those. Its write-only members are left out, they aren't part of its value. A container with a read-only member, a dynamic array, a parser or a union, like `amount` above, has a read-only state, write the writable parts inside it whole or one by one. The root is a container too, `data[FETCH_PARSE].write(…)` writes all of it when all of it can be written. The items of a dynamic array are containers like any other.
+- **Write-only containers** are written whole too, a fixed array, record or object of only write-only members and commands, see [Write-only members](#write-only-members).
+- **It is written with the type it reads**, the value of the container. Every member is required, except a received one that can be missing, `"?sw"` or `["?", spec]`, which a whole write can leave out. A member with a default, also every write-only member, is never missing, so it's required. A missing, extra or wrong member is a type error. A command without parameters takes `{}`.
+- **The members are sent** at the paths their own writes use, so `array_start`, `start` and keyed items apply like for a member write. A fixed array or tuple is sent as an object of positions, `{ passcode: { 1: "a", 2: "b", 3: "c" } }` with `array_start: 1`. An item of a `"all"` array sends the whole array with the written members set in it, like a member write in it.
+- **What it reads:** a received container reads its received value, and nothing changes locally until the next poll, like for a member write. A write-only container reads the defaults of its members, then what was last written to it whole successfully, a command reads `{}`. The member states stay, and a whole write doesn't change what they read.
 - **With `write_debounce` a whole write is never merged with a write in its container or lost.** A write in the container, or the same whole write again, sends the waiting writes first, so each whole write arrives as it was written. Writes of other members are merged with it as usual.
 - `["wo", spec]` only takes `{}`, `make_fetch_parser` throws for anything else.
 
@@ -285,7 +286,7 @@ data.delete_all[FETCH_PARSE].write({});                          // write({ dele
 | `"single"` (default) | Only the changed value, addressed by index: `{ pumps: { 2: { name: "New" } } }`.                        |
 | `"all"`              | The whole last received array with the change: `{ pumps: [ … ] }`.                                       |
 
-**With `"all"`, the array state itself is writable.** It takes a plain array of item values, or a state array write instruction applied to the last received array:
+**Every dynamic array has the state of its plain received array** under `FETCH_PARSE`, next to the state of its item nodes. **With `"all"` that state is writable.** It takes a plain array of item values, or a state array write instruction applied to the last received array. The state of the item nodes is read only, as it reads nodes, not values:
 
 ```typescript
 import state from "@chocbite/ts-lib/state";
@@ -299,9 +300,9 @@ const plant = make_fetch_parser(
   },
 );
 
-plant.pumps.write(state.a.write.push({ id: 5, name: "Pump 5" }));
-plant.pumps.write(state.a.write.splice(0, 1));
-plant.pumps.write(state.a.write.move(0, 2));
+plant.pumps[FETCH_PARSE].write(state.a.write.push({ id: 5, name: "Pump 5" }));
+plant.pumps[FETCH_PARSE].write(state.a.write.splice(0, 1));
+plant.pumps[FETCH_PARSE].write(state.a.write.move(0, 2));
 ```
 
 Inside an `"all"` array, writes in nested objects and arrays also send the outermost `"all"` array. A write is refused, without calling `write`, before any value has been received or when the item no longer exists.

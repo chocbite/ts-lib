@@ -46,6 +46,7 @@ import type {
   StateRESWS,
   StateROSWS,
   StateWriteType as SWT,
+  StateWriteOf,
 } from "./types";
 
 //##################################################################################################################################################
@@ -56,24 +57,25 @@ import type {
 //        | |     | |  | |    | |____ ____) |
 //        |_|     |_|  |_|    |______|_____/
 
+/**What a local state giving results of type RRT is written with, see StateWriteType*/
+type W<RRT extends StateResult<any>> = StateWriteOf<RRT>;
+
 type Setter<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, any>,
-  WT,
+  HEL extends Helper<RRT, W<RRT>, any>,
 > = (
-  value: WT,
-  state: Owner<RRT, HEL, WT>,
+  value: W<RRT>,
+  state: Owner<RRT, HEL>,
   old?: RRT,
 ) => PromiseLike<StateResult<void>>;
 
 /**The setter of a state with sync writes, it gives its result directly*/
 type SetterSync<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, any>,
-  WT,
+  HEL extends Helper<RRT, W<RRT>, any>,
 > = (
-  value: WT,
-  state: Owner<RRT, HEL, WT>,
+  value: W<RRT>,
+  state: Owner<RRT, HEL>,
   old?: RRT,
 ) => StateResult<void>;
 
@@ -85,17 +87,16 @@ interface DelayedInit<RRT> {
 
 export interface Owner<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, any>,
-  WT,
+  HEL extends Helper<RRT, W<RRT>, any>,
 > {
   /**Changes state value */
   set(value: RRT | RO<SRT<RIOK<RRT>>>): void;
   /**Changes state value to a ResultOk value */
   set_ok(value: RIOK<RRT> | SRT<RIOK<RRT>>): void;
   /**Changes state setter function, if done on a none writable state, it will become writable */
-  setter?: Setter<RRT, HEL, WT>;
+  setter?: Setter<RRT, HEL>;
   /**Returns state as a simple state type */
-  readonly state: State<RIOK<RRT>, HELToREL<HEL>, WT>;
+  readonly state: State<RIOK<RRT>, HELToREL<HEL>>;
   /**Sets the state that decides if writing is allowed right now, undefined removes the gate */
   set_write_enabled(gate: State<boolean> | undefined): void;
   /**Sets a function to be called when the state is initially subscribed to */
@@ -115,119 +116,108 @@ export interface Owner<
 /**The owner of a state with sync writes, its setter is sync and its write gate a sync state*/
 export type OwnerSync<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, any>,
-  WT,
-> = Omit<Owner<RRT, HEL, WT>, "setter" | "set_write_enabled"> & {
+  HEL extends Helper<RRT, W<RRT>, any>,
+> = Omit<Owner<RRT, HEL>, "setter" | "set_write_enabled"> & {
   /**Changes state setter function, it must give its result directly */
-  setter: SetterSync<RRT, HEL, WT>;
+  setter: SetterSync<RRT, HEL>;
   /**Sets the sync state that decides if writing is allowed right now, undefined removes the gate */
   set_write_enabled(gate: StateRES<boolean> | undefined): void;
 };
 
 export type StateLocalROS<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = unknown,
-> = StateROS<RT, HELToREL<HEL>, WT> &
-  Owner<RO<RT>, HEL, WT> & {
-    readonly read_only: StateROS<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateROSW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateROS<T, HELToREL<HEL>> &
+  Owner<RO<T>, HEL> & {
+    readonly read_only: StateROS<T, HELToREL<HEL>>;
+    readonly read_write?: StateROSW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalRES<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = unknown,
-> = StateRES<RT, HELToREL<HEL>, WT> &
-  Owner<StateResult<RT>, HEL, WT> & {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateRES<T, HELToREL<HEL>> &
+  Owner<StateResult<T>, HEL> & {
     set_err(error: NiceError): void;
-    readonly read_only: StateRES<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateRESW<RT, HELToREL<HEL>, WT>;
+    readonly read_only: StateRES<T, HELToREL<HEL>>;
+    readonly read_write?: StateRESW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalROA<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = unknown,
-> = StateROA<RT, HELToREL<HEL>, WT> &
-  Owner<RO<RT>, HEL, WT> & {
-    readonly read_only: StateROA<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateROAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateROA<T, HELToREL<HEL>> &
+  Owner<RO<T>, HEL> & {
+    readonly read_only: StateROA<T, HELToREL<HEL>>;
+    readonly read_write?: StateROAW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalREA<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = unknown,
-> = StateREA<RT, HELToREL<HEL>, WT> &
-  Owner<StateResult<RT>, HEL, WT> & {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateREA<T, HELToREL<HEL>> &
+  Owner<StateResult<T>, HEL> & {
     set_err(error: NiceError): void;
-    readonly read_only: StateREA<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateREAW<RT, HELToREL<HEL>, WT>;
+    readonly read_only: StateREA<T, HELToREL<HEL>>;
+    readonly read_write?: StateREAW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalROSW<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateROSW<RT, HELToREL<HEL>, WT> &
-  Owner<RO<RT>, HEL, WT> & {
-    setter: Setter<RO<RT>, HEL, WT>;
-    readonly read_only: StateROS<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateROSW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateROSW<T, HELToREL<HEL>> &
+  Owner<RO<T>, HEL> & {
+    setter: Setter<RO<T>, HEL>;
+    readonly read_only: StateROS<T, HELToREL<HEL>>;
+    readonly read_write: StateROSW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalRESW<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateRESW<RT, HELToREL<HEL>, WT> &
-  Owner<StateResult<RT>, HEL, WT> & {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateRESW<T, HELToREL<HEL>> &
+  Owner<StateResult<T>, HEL> & {
     set_err(error: NiceError): void;
-    readonly read_only: StateRES<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateRESW<RT, HELToREL<HEL>, WT>;
+    readonly read_only: StateRES<T, HELToREL<HEL>>;
+    readonly read_write: StateRESW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalROSWS<
-  RT,
-  HEL extends HelperSync<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateROSWS<RT, HELToREL<HEL>, WT> &
-  OwnerSync<RO<RT>, HEL, WT> & {
-    readonly read_only: StateROS<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateROSWS<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends HelperSync<RO<T>, SWT<T>, any> = any,
+> = StateROSWS<T, HELToREL<HEL>> &
+  OwnerSync<RO<T>, HEL> & {
+    readonly read_only: StateROS<T, HELToREL<HEL>>;
+    readonly read_write: StateROSWS<T, HELToREL<HEL>>;
   };
 
 export type StateLocalRESWS<
-  RT,
-  HEL extends HelperSync<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateRESWS<RT, HELToREL<HEL>, WT> &
-  OwnerSync<StateResult<RT>, HEL, WT> & {
+  T,
+  HEL extends HelperSync<RO<T>, SWT<T>, any> = any,
+> = StateRESWS<T, HELToREL<HEL>> &
+  OwnerSync<StateResult<T>, HEL> & {
     set_err(error: NiceError): void;
-    readonly read_only: StateRES<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateRESWS<RT, HELToREL<HEL>, WT>;
+    readonly read_only: StateRES<T, HELToREL<HEL>>;
+    readonly read_write: StateRESWS<T, HELToREL<HEL>>;
   };
 
 export type StateLocalROAW<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateROAW<RT, HELToREL<HEL>, WT> &
-  Owner<RO<RT>, HEL, WT> & {
-    readonly read_only: StateROA<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateROAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateROAW<T, HELToREL<HEL>> &
+  Owner<RO<T>, HEL> & {
+    readonly read_only: StateROA<T, HELToREL<HEL>>;
+    readonly read_write: StateROAW<T, HELToREL<HEL>>;
   };
 
 export type StateLocalREAW<
-  RT,
-  HEL extends Helper<RO<RT>, WT, any> = any,
-  WT = RT,
-> = StateREAW<RT, HELToREL<HEL>, WT> &
-  Owner<StateResult<RT>, HEL, WT> & {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = any,
+> = StateREAW<T, HELToREL<HEL>> &
+  Owner<StateResult<T>, HEL> & {
     set_err(error: NiceError): void;
-    readonly read_only: StateREA<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateREAW<RT, HELToREL<HEL>, WT>;
+    readonly read_only: StateREA<T, HELToREL<HEL>>;
+    readonly read_write: StateREAW<T, HELToREL<HEL>>;
   };
 
 //##################################################################################################################################################
@@ -238,79 +228,79 @@ export type StateLocalREAW<
 //      / ____ \| | \ \| | \ \  / ____ \| |
 //     /_/    \_\_|  \_\_|  \_\/_/    \_\_|
 
-export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
-  #local: RXXX<RT, any, any>;
-  constructor(local: RXXX<RT, any, any>) {
+export class LocalArrayOwner<T extends StateResult<SAR<any>>> {
+  #local: RXXX<T, any>;
+  constructor(local: RXXX<T, any>) {
     this.#local = local;
   }
-  get get(): Readonly<RIOK<RT>> {
-    return this.#local.get().unwrap_or([]) as RIOK<RT>;
+  get get(): Readonly<RIOK<T>> {
+    return this.#local.get().unwrap_or([]) as RIOK<T>;
   }
   /** Sorts the elements of an array in place and returns the LocalArrayOwner instance.
    * @param fn — Function used to determine the order of the elements. */
-  sort(fn: (a: RIOK<RT>[number], b: RIOK<RT>[number]) => number): this {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+  sort(fn: (a: RIOK<T>[number], b: RIOK<T>[number]) => number): this {
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     (arr as any[]).sort(fn);
     arr[SARK] = [{ type: "fresh", items: arr }];
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return this;
   }
   /** Appends new elements to the end of an array, and returns the new length of the array.
    * @param items — New elements to add to the array.*/
-  push(...items: RIOK<RT>): number {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+  push(...items: RIOK<T>): number {
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     if (items.length === 0) return arr.length;
     const index = arr.length;
     const new_len = (arr as any[]).push(...items);
     arr[SARK] = [{ type: "added", index, items }];
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return new_len;
   }
   /** Inserts new elements at the start of an array, and returns the new length of the array.
    * @param items — Elements to insert at the start of the array.*/
-  unshift(...items: RIOK<RT>): number {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+  unshift(...items: RIOK<T>): number {
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     if (items.length === 0) return arr.length;
     const new_len = (arr as any[]).unshift(...items);
     arr[SARK] = [{ type: "added", index: 0, items }];
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return new_len;
   }
   /**Removes the last element from an array and returns it. If the array is empty, undefined is returned and the array is not modified. */
-  pop(): RIOK<RT> | undefined {
+  pop(): RIOK<T> | undefined {
     const r = this.#local.get();
     if (r.err) return undefined;
     const arr = r.value;
     const l = arr.length;
-    const p = (arr as RIOK<RT>[number][]).pop();
+    const p = (arr as RIOK<T>[number][]).pop();
     if (arr.length < l) {
       arr[SARK] = [{ type: "removed", index: arr.length, items: [p!] }];
-      this.#local.set(ok(arr) as RT);
+      this.#local.set(ok(arr) as T);
       delete arr[SARK];
     }
     return p;
   }
   /**Removes the first element from an array and returns it. If the array is empty, undefined is returned and the array is not modified. */
-  shift(): RIOK<RT> | undefined {
+  shift(): RIOK<T> | undefined {
     const r = this.#local.get();
     if (r.err) return undefined;
     const arr = r.value;
     const l = arr.length;
-    const s = (arr as RIOK<RT>[number][]).shift();
+    const s = (arr as RIOK<T>[number][]).shift();
     if (arr.length < l) {
       arr[SARK] = [{ type: "removed", index: 0, items: [s!] }];
-      this.#local.set(ok(arr) as RT);
+      this.#local.set(ok(arr) as T);
       delete arr[SARK];
     }
     return s;
   }
   /**Removes all elements that are equal to the given value from an array*/
-  delete(val: RIOK<RT>[number]): this {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
-    const operations = [] as SART<RIOK<RT>>[];
+  delete(val: RIOK<T>[number]): this {
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
+    const operations = [] as SART<RIOK<T>>[];
     for (let i = 0; i < arr.length; i++)
       if (arr[i] === val) {
         (arr as any[]).splice(i, 1);
@@ -318,18 +308,18 @@ export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
         i--;
       }
     arr[SARK] = operations;
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return this;
   }
   /**Changes elements at the specified index in an array*/
-  change(index: number, ...items: RIOK<RT>): this {
+  change(index: number, ...items: RIOK<T>): this {
     if (items.length === 0) return this;
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     const old_length = arr.length;
     for (let i = 0; i < items.length; i++)
-      (arr as RIOK<RT>[number][])[index + i] = (items as RIOK<RT>[number][])[i];
-    const operations = [] as SART<RIOK<RT>>[];
+      (arr as RIOK<T>[number][])[index + i] = (items as RIOK<T>[number][])[i];
+    const operations = [] as SART<RIOK<T>>[];
     const changed_length = Math.max(
       0,
       Math.min(items.length, old_length - index),
@@ -347,7 +337,7 @@ export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
         items: items.slice(changed_length),
       });
     arr[SARK] = operations;
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return this;
   }
@@ -359,19 +349,19 @@ export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
   splice(
     index: number,
     delete_count: number = 0,
-    ...items: RIOK<RT>
-  ): RIOK<RT> {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+    ...items: RIOK<T>
+  ): RIOK<T> {
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     const removed = (arr as any[]).splice(index, delete_count, ...items);
-    const operations = [] as SART<RIOK<RT>>[];
+    const operations = [] as SART<RIOK<T>>[];
     if (removed.length > 0)
       operations.push({ type: "removed", index: index, items: removed });
     if (items.length > 0)
       operations.push({ type: "added", index: index, items });
     arr[SARK] = operations;
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
-    return removed as RIOK<RT>;
+    return removed as RIOK<T>;
   }
   /**Moves elements within the array from one position to another.
    * @param from_index — The zero-based index from which to start taking elements.
@@ -379,13 +369,13 @@ export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
    * @param count — The number of elements to move. Defaults to 1.
    * @returns — this, for chaining.*/
   move(from_index: number, to_index: number, count: number = 1): this {
-    const arr = this.#local.get().unwrap_or<RIOK<RT>>([] as RIOK<RT>);
+    const arr = this.#local.get().unwrap_or<RIOK<T>>([] as RIOK<T>);
     if (count <= 0 || from_index < 0 || from_index >= arr.length) return this;
     const capped = Math.min(count, arr.length - from_index);
-    const items = (arr as RIOK<RT>[number][]).splice(from_index, capped);
-    (arr as RIOK<RT>[number][]).splice(to_index, 0, ...items);
+    const items = (arr as RIOK<T>[number][]).splice(from_index, capped);
+    (arr as RIOK<T>[number][]).splice(to_index, 0, ...items);
     arr[SARK] = [{ type: "moved", from_index, to_index, items }];
-    this.#local.set(ok(arr) as RT);
+    this.#local.set(ok(arr) as T);
     delete arr[SARK];
     return this;
   }
@@ -401,56 +391,56 @@ export class LocalArrayOwner<RT extends StateResult<SAR<any>>> {
 
 type WithObjReadKey<T> = { [SORK]?: SORT<T>[] };
 
-export class LocalObjectOwner<RT extends StateResult<Record<string, any>>> {
-  #local: RXXX<RT, any, any>;
-  constructor(local: RXXX<RT, any, any>) {
+export class LocalObjectOwner<T extends StateResult<Record<string, any>>> {
+  #local: RXXX<T, any>;
+  constructor(local: RXXX<T, any>) {
     this.#local = local;
   }
-  get get(): Readonly<RIOK<RT>> {
-    return this.#local.get().unwrap_or({}) as RIOK<RT>;
+  get get(): Readonly<RIOK<T>> {
+    return this.#local.get().unwrap_or({}) as RIOK<T>;
   }
   /**Adds a key-value pair to the object
    * @param key — The key to add.
    * @param value — The value to add.*/
-  add(key: string, value: RIOK<RT>[string]): this {
-    const obj = this.#local.get().unwrap_or<RIOK<RT>>({} as RIOK<RT>);
-    const items = { [key]: value } as Record<string, RIOK<RT>[string]>;
+  add(key: string, value: RIOK<T>[string]): this {
+    const obj = this.#local.get().unwrap_or<RIOK<T>>({} as RIOK<T>);
+    const items = { [key]: value } as Record<string, RIOK<T>[string]>;
     (obj as Record<string, any>)[key] = value;
-    (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK] = [
+    (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK] = [
       { type: "added", items },
     ];
-    this.#local.set(ok(obj) as RT);
-    delete (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK];
+    this.#local.set(ok(obj) as T);
+    delete (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK];
     return this;
   }
   /**Removes a key-value pair from the object
    * @param key — The key to remove.*/
   remove(key: string): this {
-    const obj = this.#local.get().unwrap_or<RIOK<RT>>({} as RIOK<RT>);
+    const obj = this.#local.get().unwrap_or<RIOK<T>>({} as RIOK<T>);
     if (!(key in (obj as Record<string, any>))) return this;
-    const removed: Record<string, RIOK<RT>[string]> = {
-      [key]: (obj as Record<string, RIOK<RT>[string]>)[key]!,
+    const removed: Record<string, RIOK<T>[string]> = {
+      [key]: (obj as Record<string, RIOK<T>[string]>)[key]!,
     };
-    delete (obj as Record<string, RIOK<RT>[string]>)[key];
-    (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK] = [
+    delete (obj as Record<string, RIOK<T>[string]>)[key];
+    (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK] = [
       { type: "removed", items: removed },
     ];
-    this.#local.set(ok(obj) as RT);
-    delete (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK];
+    this.#local.set(ok(obj) as T);
+    delete (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK];
     return this;
   }
   /**Changes the value for a key in the object
    * @param key — The key to change.
    * @param value — The new value.*/
-  change(key: string, value: RIOK<RT>[string]): this {
-    const obj = this.#local.get().unwrap_or<RIOK<RT>>({} as RIOK<RT>);
-    const items = { [key]: value } as Record<string, RIOK<RT>[string]>;
+  change(key: string, value: RIOK<T>[string]): this {
+    const obj = this.#local.get().unwrap_or<RIOK<T>>({} as RIOK<T>);
+    const items = { [key]: value } as Record<string, RIOK<T>[string]>;
     (obj as Record<string, any>)[key] = value;
-    (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK] = [
+    (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK] = [
       { type: "changed", items },
     ];
-    this.#local.set(ok(obj) as RT);
-    delete (obj as RIOK<RT> & WithObjReadKey<RIOK<RT>[string]>)[SORK];
+    this.#local.set(ok(obj) as T);
+    delete (obj as RIOK<T> & WithObjReadKey<RIOK<T>[string]>)[SORK];
     return this;
   }
 }
@@ -472,11 +462,10 @@ const WSYNC = 4;
 
 class RXXX<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, OptionNone>,
-  WT,
+  HEL extends Helper<RRT, W<RRT>, OptionNone>,
 >
-  extends StateBase<RRT, WT, HELToREL<HEL>>
-  implements Owner<RRT, HEL, WT>
+  extends StateBase<RRT, HELToREL<HEL>>
+  implements Owner<RRT, HEL>
 {
   constructor(
     init:
@@ -484,7 +473,7 @@ class RXXX<
       | [1, boolean, () => RRT]
       | [2, boolean, (() => PromiseLike<RRT>) | undefined],
     helper?: HEL,
-    setter?: Setter<RRT, HEL, WT> | SetterSync<RRT, HEL, WT> | true,
+    setter?: Setter<RRT, HEL> | SetterSync<RRT, HEL> | true,
     wsync?: boolean,
   ) {
     super();
@@ -497,7 +486,7 @@ class RXXX<
     } else if (setter === true) this.#setter = this.#default_setter(undefined);
   }
 
-  #default_setter(type?: StateResult<any>): Setter<RRT, HEL, WT> | SetterSync<RRT, HEL, WT> {
+  #default_setter(type?: StateResult<any>): Setter<RRT, HEL> | SetterSync<RRT, HEL> {
     return this.#flags & WSYNC ? this.#make_setter_sync(type) : this.#make_setter(type);
   }
 
@@ -511,9 +500,9 @@ class RXXX<
 
   #value?: RRT;
   /**A SetterSync when the state writes synchronously, see WSYNC*/
-  #setter?: Setter<RRT, HEL, WT> | SetterSync<RRT, HEL, WT>;
+  #setter?: Setter<RRT, HEL> | SetterSync<RRT, HEL>;
 
-  #make_setter(type?: StateResult<any>): Setter<RRT, HEL, WT> {
+  #make_setter(type?: StateResult<any>): Setter<RRT, HEL> {
     if (type === undefined || type.err) {
       return (value, state, old) => {
         if (old && !old.err && value === old.value)
@@ -549,7 +538,7 @@ class RXXX<
               value: Record<PropertyKey, any> | SOR<any>,
             ) => void,
           );
-        else state.set_ok(value as RIOK<RRT>);
+        else state.set_ok(value);
         return sync_resolve(ok(undefined));
       };
     } else if (typeof type.value !== "object") {
@@ -584,7 +573,7 @@ class RXXX<
             ARRAY.write_apply(value, old?.unwrap_or([]) as never),
             state.set_ok.bind(state) as (value: any[] | SAR<any>) => void,
           );
-        else state.set_ok(value as RIOK<RRT>);
+        else state.set_ok(value);
         return sync_resolve(ok(undefined));
       };
     } else {
@@ -620,12 +609,12 @@ class RXXX<
 
   /**The default setter of a state with sync writes, like make_setter, with the sync checks of the helper.
    * Kept apart from make_setter, so writes of the other states do not get slower*/
-  #make_setter_sync(type?: StateResult<any>): SetterSync<RRT, HEL, WT> {
+  #make_setter_sync(type?: StateResult<any>): SetterSync<RRT, HEL> {
     if (type === undefined || type.err) {
       return (value, state, old) => {
         if (old && !old.err && value === old.value) return ok(undefined);
         if (this.#helper) {
-          const e = (this.#helper as HelperSync<RRT, WT, any>).check_sync(value);
+          const e = (this.#helper as HelperSync<RRT, W<RRT>, any>).check_sync(value);
           if (e.err) return err(e.error);
           value = e.value;
         }
@@ -641,14 +630,14 @@ class RXXX<
               value: Record<PropertyKey, any> | SOR<any>,
             ) => void,
           );
-        else state.set_ok(value as RIOK<RRT>);
+        else state.set_ok(value);
         return ok(undefined);
       };
     } else if (typeof type.value !== "object") {
       return (value, state, old) => {
         if (old && !old.err && value === old.value) return ok(undefined);
         if (this.#helper) {
-          const e = (this.#helper as HelperSync<RRT, WT, any>).check_sync(value);
+          const e = (this.#helper as HelperSync<RRT, W<RRT>, any>).check_sync(value);
           if (e.err) return err(e.error);
           value = e.value;
         }
@@ -659,7 +648,7 @@ class RXXX<
       return (value, state, old) => {
         if (old && !old.err && value === old.value) return ok(undefined);
         if (this.#helper) {
-          const e = (this.#helper as HelperSync<RRT, WT, any>).check_sync(value);
+          const e = (this.#helper as HelperSync<RRT, W<RRT>, any>).check_sync(value);
           if (e.err) return err(e.error);
           value = e.value;
         }
@@ -668,14 +657,14 @@ class RXXX<
             ARRAY.write_apply(value, old?.unwrap_or([]) as never),
             state.set_ok.bind(state) as (value: any[] | SAR<any>) => void,
           );
-        else state.set_ok(value as RIOK<RRT>);
+        else state.set_ok(value);
         return ok(undefined);
       };
     } else {
       return (value, state, old) => {
         if (old && !old.err && value === old.value) return ok(undefined);
         if (this.#helper) {
-          const e = (this.#helper as HelperSync<RRT, WT, any>).check_sync(value);
+          const e = (this.#helper as HelperSync<RRT, W<RRT>, any>).check_sync(value);
           if (e.err) return err(e.error);
           value = e.value;
         }
@@ -710,21 +699,21 @@ class RXXX<
     this.set(err(error) as RRT);
   }
   //A SetterSync on a state with sync writes, the owner types decide which
-  set setter(setter: Setter<RRT, HEL, WT> | undefined) {
+  set setter(setter: Setter<RRT, HEL> | undefined) {
     this.#setter = setter;
   }
-  get setter(): Setter<RRT, HEL, WT> | undefined {
-    return this.#setter as Setter<RRT, HEL, WT> | undefined;
+  get setter(): Setter<RRT, HEL> | undefined {
+    return this.#setter as Setter<RRT, HEL> | undefined;
   }
   get state() {
-    return this as State<RIOK<RRT>, HELToREL<HEL>, WT>;
+    return this as State<RIOK<RRT>, HELToREL<HEL>>;
   }
   get read_only() {
-    return this.read_only_view() as State<RIOK<RRT>, HELToREL<HEL>, WT>;
+    return this.read_only_view() as State<RIOK<RRT>, HELToREL<HEL>>;
   }
   get read_write() {
     return this.#setter
-      ? (this as State<RIOK<RRT>, HELToREL<HEL>, WT>)
+      ? (this as State<RIOK<RRT>, HELToREL<HEL>>)
       : undefined;
   }
   set_write_enabled(gate: State<boolean> | undefined): void {
@@ -803,34 +792,34 @@ class RXXX<
   get wsync(): boolean {
     return (this.#flags & WSYNC) !== 0;
   }
-  write(value: WT): PromiseLike<StateResult<void>> {
+  write(value: W<RRT>): PromiseLike<StateResult<void>> {
     if (this.#flags & WSYNC) return sync_resolve(this.write_sync(value));
-    const setter = this.#setter as Setter<RRT, HEL, WT> | undefined;
+    const setter = this.#setter as Setter<RRT, HEL> | undefined;
     if (!setter) return sync_resolve(not_writable());
     return this.write_gated(() => setter(value, this, this.#value));
   }
   //The sync methods are only in the types of states with sync writes, the others give the not writable error
-  write_sync(value: WT): StateResult<void> {
-    const setter = this.#setter as SetterSync<RRT, HEL, WT> | undefined;
+  write_sync(value: W<RRT>): StateResult<void> {
+    const setter = this.#setter as SetterSync<RRT, HEL> | undefined;
     if (!setter || !(this.#flags & WSYNC)) return not_writable();
     return this.write_closed_sync() ?? setter(value, this, this.#value);
   }
-  limit_sync(value: WT): StateResult<WT> {
+  limit_sync(value: W<RRT>): StateResult<W<RRT>> {
     if (!(this.#flags & WSYNC)) return not_writable();
-    return (this.#helper as HelperSync<RRT, WT, any> | undefined)?.limit_sync(value) ?? ok(value);
+    return (this.#helper as HelperSync<RRT, W<RRT>, any> | undefined)?.limit_sync(value) ?? ok(value);
   }
-  check_sync(value: WT): StateResult<WT> {
+  check_sync(value: W<RRT>): StateResult<W<RRT>> {
     if (!(this.#flags & WSYNC)) return not_writable();
     return (
       this.write_closed_sync() ??
-      (this.#helper as HelperSync<RRT, WT, any> | undefined)?.check_sync(value) ??
+      (this.#helper as HelperSync<RRT, W<RRT>, any> | undefined)?.check_sync(value) ??
       ok(value)
     );
   }
-  limit(value: WT): PromiseLike<StateResult<WT>> {
+  limit(value: W<RRT>): PromiseLike<StateResult<W<RRT>>> {
     return this.#helper?.limit(value) ?? sync_resolve(ok(value));
   }
-  check(value: WT): PromiseLike<StateResult<WT>> {
+  check(value: W<RRT>): PromiseLike<StateResult<W<RRT>>> {
     return this.write_gated(
       () => this.#helper?.check(value) ?? sync_resolve(ok(value)),
     );
@@ -841,13 +830,12 @@ class RXXX<
  * One class for both, so a call site seeing any local state sees at most two shapes*/
 class RXXXInit<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, OptionNone>,
-  WT,
-> extends RXXX<RRT, HEL, WT> {
+  HEL extends Helper<RRT, W<RRT>, OptionNone>,
+> extends RXXX<RRT, HEL> {
   constructor(
     init: [1, boolean, () => RRT] | [2, boolean, (() => PromiseLike<RRT>) | undefined],
     helper?: HEL,
-    setter?: Setter<RRT, HEL, WT> | SetterSync<RRT, HEL, WT> | true,
+    setter?: Setter<RRT, HEL> | SetterSync<RRT, HEL> | true,
     wsync?: boolean,
   ) {
     super(init, helper, setter, wsync);
@@ -920,20 +908,19 @@ class RXXXInit<
 /**Makes a plain local state, or a lazy or delayed one*/
 function make_local<
   RRT extends StateResult<any>,
-  HEL extends Helper<RRT, WT, OptionNone>,
-  WT,
+  HEL extends Helper<RRT, W<RRT>, OptionNone>,
 >(
   init:
     | [0, boolean, RRT]
     | [1, boolean, () => RRT]
     | [2, boolean, (() => PromiseLike<RRT>) | undefined],
   helper?: HEL,
-  setter?: Setter<RRT, HEL, WT> | SetterSync<RRT, HEL, WT> | true,
+  setter?: Setter<RRT, HEL> | SetterSync<RRT, HEL> | true,
   wsync?: boolean,
-): RXXX<RRT, HEL, WT> {
+): RXXX<RRT, HEL> {
   return init[0] === 0
-    ? new RXXX<RRT, HEL, WT>(init, helper, setter, wsync)
-    : new RXXXInit<RRT, HEL, WT>(init, helper, setter, wsync);
+    ? new RXXX<RRT, HEL>(init, helper, setter, wsync)
+    : new RXXXInit<RRT, HEL>(init, helper, setter, wsync);
 }
 
 //##################################################################################################################################################
@@ -948,173 +935,155 @@ function make_local<
 /**Creates a sync ok state from an initial result.
  * @param init initial result for state or helper.*/
 export function ros<
-  RT,
-  HEL extends Helper<RO<RT>, SWT<WT>, any> = NoHelper,
-  WT = unknown,
->(init: (RO<RT> | (() => RO<RT>)) | [RO<RT> | (() => RO<RT>), HEL]) {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = NoHelper,
+>(init: (RO<T> | (() => RO<T>)) | [RO<T> | (() => RO<T>), HEL]) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<RO<RT>, HEL, SWT<WT>>(
+  return make_local<RO<T>, HEL>(
     typeof i === "function" ? [1, true, i] : [0, true, i],
     h,
-  ) as StateLocalROS<RT, HEL, SWT<WT>>;
+  ) as StateLocalROS<T, HEL>;
 }
 
 /**Creates a sync ok state from an initial result.
  * @param init initial result for state or helper.*/
 export function rosw<
-  RT,
-  WT = RT,
-  HEL extends Helper<RO<RT>, SWT<WT>, any> = NoHelper,
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = NoHelper,
 >(
-  init: (RO<RT> | (() => RO<RT>)) | [RO<RT> | (() => RO<RT>), HEL],
-  setter: Setter<RO<RT>, HEL, SWT<WT>> | true = true,
+  init: (RO<T> | (() => RO<T>)) | [RO<T> | (() => RO<T>), HEL],
+  setter: Setter<RO<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<RO<RT>, HEL, SWT<WT>>(
+  return make_local<RO<T>, HEL>(
     typeof i === "function" ? [1, true, i] : [0, true, i],
     h,
     setter,
-  ) as StateLocalROSW<RT, HEL, SWT<WT>>;
+  ) as StateLocalROSW<T, HEL>;
 }
 
 /**Creates a sync state from an initial result.
  * @param init initial result for state.
  * @param helper functions to check and limit the value, and to return related states.*/
 export function res<
-  RT,
-  HEL extends Helper<SR<RT>, SWT<WT>, any> = NoHelper,
-  WT = unknown,
->(init: (SR<RT> | (() => SR<RT>)) | [SR<RT> | (() => SR<RT>), HEL]) {
+  T,
+  HEL extends Helper<SR<T>, SWT<T>, any> = NoHelper,
+>(init: (SR<T> | (() => SR<T>)) | [SR<T> | (() => SR<T>), HEL]) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<SR<RT>, HEL, SWT<WT>>(
+  return make_local<SR<T>, HEL>(
     typeof i === "function" ? [1, false, i] : [0, false, i],
     h,
-  ) as StateLocalRES<RT, HEL, SWT<WT>>;
+  ) as StateLocalRES<T, HEL>;
 }
 
 /**Creates a writable sync state from an initial result.
  * @param init initial result for state.
  * @param helper functions to check and limit the value, and to return related states.*/
 export function resw<
-  RT,
-  WT = RT,
-  HEL extends Helper<SR<RT>, SWT<WT>, any> = NoHelper,
+  T,
+  HEL extends Helper<SR<T>, SWT<T>, any> = NoHelper,
 >(
-  init: (SR<RT> | (() => SR<RT>)) | [SR<RT> | (() => SR<RT>), HEL],
-  setter: Setter<SR<RT>, HEL, SWT<WT>> | true = true,
+  init: (SR<T> | (() => SR<T>)) | [SR<T> | (() => SR<T>), HEL],
+  setter: Setter<SR<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<SR<RT>, HEL, SWT<WT>>(
+  return make_local<SR<T>, HEL>(
     typeof i === "function" ? [1, false, i] : [0, false, i],
     h,
     setter,
-  ) as StateLocalRESW<RT, HEL, SWT<WT>>;
+  ) as StateLocalRESW<T, HEL>;
 }
 
 /**Creates a writable sync ok state that writes synchronously, see write_sync.
  * Its setter gives its result directly, a helper must check synchronously, and its write gate is a sync state.
  * @param init initial result for state or helper.*/
 export function rosws<
-  RT,
-  WT = RT,
-  HEL extends HelperSync<RO<RT>, SWT<WT>, any> = NoHelperSync,
+  T,
+  HEL extends HelperSync<RO<T>, SWT<T>, any> = NoHelperSync,
 >(
-  init: (RO<RT> | (() => RO<RT>)) | [RO<RT> | (() => RO<RT>), HEL],
-  setter: SetterSync<RO<RT>, HEL, SWT<WT>> | true = true,
+  init: (RO<T> | (() => RO<T>)) | [RO<T> | (() => RO<T>), HEL],
+  setter: SetterSync<RO<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<RO<RT>, HEL, SWT<WT>>(
+  return make_local<RO<T>, HEL>(
     typeof i === "function" ? [1, true, i] : [0, true, i],
     h,
     setter,
     true,
-  ) as unknown as StateLocalROSWS<RT, HEL, SWT<WT>>;
+  ) as unknown as StateLocalROSWS<T, HEL>;
 }
 
 /**Creates a writable sync state that writes synchronously, see write_sync.
  * Its setter gives its result directly, a helper must check synchronously, and its write gate is a sync state.
  * @param init initial result for state or helper.*/
 export function resws<
-  RT,
-  WT = RT,
-  HEL extends HelperSync<SR<RT>, SWT<WT>, any> = NoHelperSync,
+  T,
+  HEL extends HelperSync<SR<T>, SWT<T>, any> = NoHelperSync,
 >(
-  init: (SR<RT> | (() => SR<RT>)) | [SR<RT> | (() => SR<RT>), HEL],
-  setter: SetterSync<SR<RT>, HEL, SWT<WT>> | true = true,
+  init: (SR<T> | (() => SR<T>)) | [SR<T> | (() => SR<T>), HEL],
+  setter: SetterSync<SR<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<SR<RT>, HEL, SWT<WT>>(
+  return make_local<SR<T>, HEL>(
     typeof i === "function" ? [1, false, i] : [0, false, i],
     h,
     setter,
     true,
-  ) as unknown as StateLocalRESWS<RT, HEL, SWT<WT>>;
+  ) as unknown as StateLocalRESWS<T, HEL>;
 }
 
 /**Creates an async ok state from an init function, called on first read.
  * @param init init function giving an ok result, or init function and helper.*/
 export function roa<
-  RT,
-  HEL extends Helper<RO<RT>, SWT<WT>, any> = NoHelper,
-  WT = unknown,
->(init?: (() => Promise<RO<RT>>) | [() => Promise<RO<RT>>, HEL]) {
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = NoHelper,
+>(init?: (() => Promise<RO<T>>) | [() => Promise<RO<T>>, HEL]) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<RO<RT>, HEL, SWT<WT>>([2, true, i], h) as StateLocalROA<
-    RT,
-    HEL,
-    SWT<WT>
-  >;
+  return make_local<RO<T>, HEL>([2, true, i], h) as StateLocalROA<T, HEL>;
 }
 
 /**Creates a writable async ok state from an init function, called on first read.
  * @param init init function giving an ok result, or init function and helper.*/
 export function roaw<
-  RT,
-  WT = RT,
-  HEL extends Helper<RO<RT>, SWT<WT>, any> = NoHelper,
+  T,
+  HEL extends Helper<RO<T>, SWT<T>, any> = NoHelper,
 >(
-  init?: (() => Promise<RO<RT>>) | [() => Promise<RO<RT>>, HEL],
-  setter: Setter<RO<RT>, HEL, SWT<WT>> | true = true,
+  init?: (() => Promise<RO<T>>) | [() => Promise<RO<T>>, HEL],
+  setter: Setter<RO<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<RO<RT>, HEL, SWT<WT>>(
+  return make_local<RO<T>, HEL>(
     [2, true, i],
     h,
     setter,
-  ) as StateLocalROAW<RT, HEL, SWT<WT>>;
+  ) as StateLocalROAW<T, HEL>;
 }
 
 /**Creates a sync state from an initial result.
  * @param init initial result for state.
  * @param helper functions to check and limit the value, and to return related states.*/
 export function rea<
-  RT,
-  HEL extends Helper<SR<RT>, SWT<WT>, any> = NoHelper,
-  WT = unknown,
->(init?: (() => Promise<SR<RT>>) | [() => Promise<SR<RT>>, HEL]) {
+  T,
+  HEL extends Helper<SR<T>, SWT<T>, any> = NoHelper,
+>(init?: (() => Promise<SR<T>>) | [() => Promise<SR<T>>, HEL]) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<SR<RT>, HEL, SWT<WT>>([2, false, i], h) as StateLocalREA<
-    RT,
-    HEL,
-    SWT<WT>
-  >;
+  return make_local<SR<T>, HEL>([2, false, i], h) as StateLocalREA<T, HEL>;
 }
 
 /**Creates a writable sync state from an initial result.
  * @param init initial result for state.
  * @param helper functions to check and limit the value, and to return related states.*/
 export function reaw<
-  RT,
-  WT = RT,
-  HEL extends Helper<SR<RT>, SWT<WT>, any> = NoHelper,
+  T,
+  HEL extends Helper<SR<T>, SWT<T>, any> = NoHelper,
 >(
-  init?: (() => Promise<SR<RT>>) | [() => Promise<SR<RT>>, HEL],
-  setter: Setter<SR<RT>, HEL, SWT<WT>> | true = true,
+  init?: (() => Promise<SR<T>>) | [() => Promise<SR<T>>, HEL],
+  setter: Setter<SR<T>, HEL> | true = true,
 ) {
   const [i, h] = Array.isArray(init) ? [init[0], init[1]] : [init, undefined];
-  return make_local<SR<RT>, HEL, SWT<WT>>(
+  return make_local<SR<T>, HEL>(
     [2, false, i],
     h,
     setter,
-  ) as StateLocalREAW<RT, HEL, SWT<WT>>;
+  ) as StateLocalREAW<T, HEL>;
 }

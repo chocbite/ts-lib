@@ -7,6 +7,7 @@ import state, {
   type StateREA,
   type StateREAW,
   type StateResult,
+  type StateROSW,
 } from "#state";
 import { describe, expect, expectTypeOf, it, vi } from "vitest";
 import {
@@ -638,10 +639,10 @@ describe("make_fetch_parser array write options", () => {
     }
   });
 
-  it("write all makes the array state writable with plain item values", async () => {
+  it("write all makes the state of the plain array writable with plain item values", async () => {
     try {
       const { parsed, send } = await pumps_parser({ write: "all" });
-      const result = await parsed.pumps.write([{ id: 3, name: "C", speed: 0 }]);
+      const result = await parsed.pumps[FETCH_PARSE].write([{ id: 3, name: "C", speed: 0 }]);
       expect(result.ok).toBe(true);
       expect(send).toHaveBeenCalledWith({ pumps: [{ id: 3, name: "C", speed: 0 }] });
     } finally {
@@ -652,13 +653,13 @@ describe("make_fetch_parser array write options", () => {
   it("write all applies state array write instructions to the last received array", async () => {
     try {
       const { parsed, send } = await pumps_parser({ write: "all" });
-      await parsed.pumps.write(state.a.write.push({ id: 3, name: "C", speed: 0 }));
+      await parsed.pumps[FETCH_PARSE].write(state.a.write.push({ id: 3, name: "C", speed: 0 }));
       expect(send).toHaveBeenLastCalledWith({
         pumps: [...PUMPS.pumps, { id: 3, name: "C", speed: 0 }],
       });
-      await parsed.pumps.write(state.a.write.splice(0, 1));
+      await parsed.pumps[FETCH_PARSE].write(state.a.write.splice(0, 1));
       expect(send).toHaveBeenLastCalledWith({ pumps: [PUMPS.pumps[1]] });
-      await parsed.pumps.write(state.a.write.move(0, 1));
+      await parsed.pumps[FETCH_PARSE].write(state.a.write.move(0, 1));
       expect(send).toHaveBeenLastCalledWith({
         pumps: [PUMPS.pumps[1], PUMPS.pumps[0]],
       });
@@ -697,7 +698,7 @@ describe("make_fetch_parser array write options", () => {
     }
   });
 
-  it("types the write all array state as writable with plain item values, write single as read only", () => {
+  it("types the plain array state of write all as writable with plain item values, the one of write single and the item list as read only", () => {
     const parsed = make_fetch_parser(
       () => "/pumps",
       60_000,
@@ -707,14 +708,30 @@ describe("make_fetch_parser array write options", () => {
       },
       { write: async () => ok(undefined) },
     );
-    expectTypeOf<Parameters<typeof parsed.all.write>[0]>().toEqualTypeOf<
-      { id: number; name: string }[]
+    expectTypeOf(parsed.all[FETCH_PARSE]).toEqualTypeOf<
+      StateREAW<{ id: number; name: string }[]>
     >();
-    expectTypeOf(parsed.all.writable).toEqualTypeOf<true>();
-    // @ts-expect-error a write single array state is read only, its write may not exist
-    void parsed.single.write([]);
+    expectTypeOf(parsed.single[FETCH_PARSE]).toEqualTypeOf<
+      StateREA<{ id: number; name: string }[]>
+    >();
+    // @ts-expect-error the list of item states is read only, the array is written through its plain array state
+    void parsed.all.write([]);
+    // @ts-expect-error a write single array is never written whole
+    void parsed.single[FETCH_PARSE].write([]);
     const name: StateREAW<string> = parsed.all[0]!.name;
     expect(name).toBeDefined();
+  });
+
+  it("gives every dynamic array the state of its plain value, it reads the received array", async () => {
+    try {
+      const { parsed } = await pumps_parser({ write: "single" });
+      const plain = await parsed.pumps[FETCH_PARSE].read();
+      expect(plain.ok && plain.value).toEqual(PUMPS.pumps);
+      expect(parsed.pumps[FETCH_PARSE].writable).toBe(false);
+      expect(parsed.pumps[FETCH_PARSE]).toBe(parsed.pumps[FETCH_PARSE]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -1172,7 +1189,7 @@ describe("make_fetch_parser array_start", () => {
 
   it("uses the start of a fixed array of write only items, and reads arrays from 0", async () => {
     const { parsed, send } = parser_from(
-      { codes: [3, "swo", { start: 0 }], levels: [2, "n", { start: 5 }] },
+      { codes: [3, ["?", "swo", () => ""], { start: 0 }], levels: [2, "n", { start: 5 }] },
       { levels: [4, 6] },
     );
 
@@ -1205,8 +1222,8 @@ describe("make_fetch_parser tuples", () => {
   it("types the positions as states of their values", () => {
     const { parsed } = parser_from({ point: ["nw", "s"] }, { point: [1, "a"] });
 
-    expectTypeOf(parsed.point[0]).toEqualTypeOf<StateREAW<number, Option<{}>, number>>();
-    expectTypeOf(parsed.point[1]).toEqualTypeOf<StateREA<string, Option<{}>, string>>();
+    expectTypeOf(parsed.point[0]).toEqualTypeOf<StateREAW<number, Option<{}>>>();
+    expectTypeOf(parsed.point[1]).toEqualTypeOf<StateREA<string, Option<{}>>>();
   });
 
   it("writes a writable position addressed by index", async () => {
@@ -1313,7 +1330,7 @@ describe("make_fetch_parser write_debounce", () => {
       const writes = [
         parsed.list[0]!.write("A"),
         parsed.list[2]!.write("C"),
-        parsed.list.write(state.a.write.push("d")),
+        parsed.list[FETCH_PARSE].write(state.a.write.push("d")),
       ];
       await vi.advanceTimersByTimeAsync(50);
       expect((await Promise.all(writes)).map((r) => (r.ok ? "ok" : r.error))).toEqual(["ok", "ok", "ok"]);
@@ -1331,13 +1348,12 @@ const expect_created_here = (error: NiceError) => {
 };
 
 describe("make_fetch_parser NiceErrors", () => {
-  it("gives a write without write function as not writable, with where the parser was made", async () => {
+  it("makes the state of the whole response read only when nothing in it can be written, so nothing is sent without a write function", async () => {
     const parsed = make_fetch_parser(() => "/x", 60_000, { name: "s" }, { fetch: async () => ok('{"name":"a"}') });
 
-    const result = await (parsed[FETCH_PARSE] as unknown as StateREAW<unknown>).write({ name: "b" });
-
-    expect(!result.ok && result.error.kind).toBe(state.errors.NOT_WRITABLE);
-    if (!result.ok) expect_created_here(result.error);
+    expect(parsed[FETCH_PARSE].writable).toBe(false);
+    expect((parsed[FETCH_PARSE] as unknown as { write?: unknown }).write).toBeUndefined();
+    expect(await parsed[FETCH_PARSE].read()).toEqual(ok({ name: "a" }));
   });
 
   const parser_with = <const S extends FetchSchema>(schema: S, body: string) =>
@@ -1372,7 +1388,7 @@ describe("make_fetch_parser NiceErrors", () => {
       write: send,
     });
 
-    const result = await parsed.list.write(state.a.write.push("x"));
+    const result = await parsed.list[FETCH_PARSE].write(state.a.write.push("x"));
 
     expect(!result.ok && result.error.kind).toBe(errors.NO_VALUE);
     //Normal use, nothing is received yet after start up, so only a message
@@ -1655,49 +1671,63 @@ describe("make_fetch_parser write only members", () => {
     return { send, answer: () => answer };
   };
 
-  it("types the member by its write type, reading undefined without a default and the type with one", () => {
+  it("types a member by its type string, read and written, it reads its default until it is written", () => {
     const { parsed } = parser_from({
       id: "n",
-      reboot: "bwo",
+      reboot: ["?", "bwo", () => false],
       setpoint: ["?", "nwo", () => 0],
       password: ["?", "swo", () => "", { reset: true }],
     });
-    expectTypeOf(parsed.reboot.ok()).toEqualTypeOf<undefined>();
+    expectTypeOf(parsed.reboot.ok()).toEqualTypeOf<boolean>();
     expectTypeOf<Parameters<typeof parsed.reboot.write>[0]>().toEqualTypeOf<boolean>();
     expectTypeOf(parsed.setpoint.ok()).toEqualTypeOf<number>();
     expectTypeOf<Parameters<typeof parsed.setpoint.write>[0]>().toEqualTypeOf<number>();
     expectTypeOf(parsed.password.ok()).toEqualTypeOf<string>();
+    expect([parsed.reboot.ok(), parsed.setpoint.ok(), parsed.password.ok()]).toEqual([false, 0, ""]);
     //The server does not send them, so they are not in the value of their container
     expectTypeOf<StateRV<(typeof parsed)[typeof FETCH_PARSE]>>().toEqualTypeOf<{ id: number }>();
   });
 
   it("parses a response without the member, and ignores it when the server sends it anyway", async () => {
-    const without = parser_from({ id: "n", command: "nwo" }, { id: 1 });
+    const without = parser_from({ id: "n", command: ["?", "nwo", () => 0] }, { id: 1 });
     expect(await without.parsed[FETCH_PARSE].read()).toEqual(ok({ id: 1 }));
-    const with_it = parser_from({ id: "n", command: "nwo" }, { id: 1, command: "not a number" });
+    const with_it = parser_from({ id: "n", command: ["?", "nwo", () => 0] }, { id: 1, command: "not a number" });
     expect((await with_it.parsed.id.read()).ok).toBe(true);
   });
 
   it("sends a partial object like a writable member, without reading", async () => {
-    const { parsed, send, fetch } = parser_from({ settings: { reboot: "bwo" } });
+    const { parsed, send, fetch } = parser_from({ settings: { reboot: ["?", "bwo", () => false] } });
     expect(await parsed.settings.reboot.write(true)).toEqual(ok(undefined));
     expect(send).toHaveBeenCalledWith({ settings: { reboot: true } });
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it("does not poll while subscribed", async () => {
-    const { parsed, fetch } = parser_from({ command: "nwo" });
+    const { parsed, fetch } = parser_from({ command: ["?", "nwo", () => 0] });
     const unsubscribe = parsed.command.sub(() => {});
     await sleep(5);
     expect(fetch).not.toHaveBeenCalled();
     parsed.command.unsub(unsubscribe);
   });
 
-  it("reads undefined, also after a write, without a default", async () => {
-    const { parsed } = parser_from({ command: "nwo" });
-    expect(parsed.command.get()).toEqual(ok(undefined));
-    await parsed.command.write(5);
-    expect(parsed.command.get()).toEqual(ok(undefined));
+  it("needs a default, a write only type string alone throws", () => {
+    const write = async () => ok(undefined);
+    const made = (schema: unknown) => () =>
+      make_fetch_parser(() => "/x", 1_000, schema as FetchSchema, { write });
+    expect(made({ command: "nwo" })).toThrow("needs a default");
+    expect(made({ command: ["?", "nwo"] })).toThrow("needs a default");
+    expect(made({ settings: { pins: [3, "swo"] } })).toThrow("needs a default");
+    //A member with a default is never missing
+    expect(made({ command: ["?", "?nwo", () => 0] })).toThrow("without ?");
+    const compile_only = () =>
+      make_fetch_parser(
+        () => "/x",
+        1_000,
+        // @ts-expect-error a write only member needs a default
+        { command: "nwo" },
+        { write },
+      );
+    expect(compile_only).toBeTypeOf("function");
   });
 
   it("reads the default, then the written value at once, and keeps it when the write succeeds", async () => {
@@ -1764,7 +1794,7 @@ describe("make_fetch_parser write only members", () => {
     const parsed = make_fetch_parser(
       () => "/x",
       60_000,
-      { pumps: [0, { id: "n", start: "bwo" }, { key: "id" }] },
+      { pumps: [0, { id: "n", start: ["?", "bwo", () => false] }, { key: "id" }] },
       {
         write: send,
         array_start: 1,
@@ -1784,7 +1814,7 @@ describe("make_fetch_parser write only members", () => {
       const parsed = make_fetch_parser(
         () => "/x",
         60_000,
-        { name: "sw", reboot: "bwo" },
+        { name: "sw", reboot: ["?", "bwo", () => false] },
         { write: send, write_debounce: 50 },
       );
       void parsed.name.write("A");
@@ -1798,20 +1828,20 @@ describe("make_fetch_parser write only members", () => {
   });
 
   it("needs the write option", () => {
-    expect(() => make_fetch_parser(() => "/x", 1_000, { reboot: "bwo" })).toThrow(
-      "A write function is required",
-    );
+    expect(() => {
+      make_fetch_parser(() => "/x", 1_000, { reboot: ["?", "bwo", () => false] });
+    }).toThrow("A write function is required");
   });
 
   it("throws when the member is not a member of an object, or is inside a write all array", () => {
     const write = async () => ok(undefined);
     const made = (schema: FetchSchema) => () => make_fetch_parser(() => "/x", 1_000, schema, { write });
-    expect(made({ point: ["n", "nwo"] })).toThrow("write only");
-    expect(made({ list: [0, "nwo"] })).toThrow("write only");
-    expect(made({ items: [0, { cmd: "nwo" }, { write: "all" }] })).toThrow("write only");
-    expect(made({ outer: [0, { inner: { cmd: "nwo" } }, { write: "all" }] })).toThrow("write only");
-    //An optional prefix only makes a member optional in a whole write, see the whole write tests
-    expect(made({ cmd: "?nwo" })).not.toThrow();
+    const member = ["?", "nwo", () => 0] as const;
+    expect(made({ point: ["n", member] })).toThrow("write only");
+    expect(made({ list: [0, member] })).toThrow("write only");
+    expect(made({ items: [0, { cmd: member }, { write: "all" }] })).toThrow("write only");
+    expect(made({ outer: [0, { inner: { cmd: member } }, { write: "all" }] })).toThrow("write only");
+    expect(made({ cmd: member })).not.toThrow();
   });
 });
 
@@ -1820,7 +1850,7 @@ describe("make_fetch_parser write only containers", () => {
   const MAX_ACCESS = 2;
   const SCHEMA = {
     access: [MAX_ACCESS_LEVELS, [MAX_ACCESS, "bw"]],
-    passcode: [MAX_ACCESS_LEVELS, "swo"],
+    passcode: [MAX_ACCESS_LEVELS, ["?", "swo", () => ""]],
     save: ["?", "bwo", () => false, { reset: true }],
   } as const satisfies FetchSchema;
   const ACCESS = [
@@ -1847,16 +1877,15 @@ describe("make_fetch_parser write only containers", () => {
     expect(send).toHaveBeenLastCalledWith({ access: { 1: { 0: true } } });
   });
 
-  it("types the items of a write only fixed array, and its whole write in place of a whole value", () => {
+  it("types the items of a write only fixed array and its state, which reads the defaults of its items until it is written whole", () => {
     const { parsed } = parser_from(SCHEMA, {});
     expectTypeOf<Parameters<(typeof parsed.passcode)[0][typeof FETCH_PARSE]["write"]>[0]>().toEqualTypeOf<string>();
-    expectTypeOf(parsed.passcode[0][FETCH_PARSE].ok()).toEqualTypeOf<undefined>();
-    expectTypeOf<Parameters<(typeof parsed.passcode)[typeof FETCH_PARSE]["write"]>[0]>().toEqualTypeOf<[string, string, string]>();
-    expectTypeOf(parsed.passcode[FETCH_PARSE].ok()).toEqualTypeOf<undefined>();
+    expectTypeOf(parsed.passcode[0][FETCH_PARSE].ok()).toEqualTypeOf<string>();
+    expectTypeOf(parsed.passcode[FETCH_PARSE]).toEqualTypeOf<StateROSW<[string, string, string]>>();
     expectTypeOf<StateRV<(typeof parsed)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
       access: [[boolean, boolean], [boolean, boolean], [boolean, boolean]];
     }>();
-    expect(parsed.passcode[FETCH_PARSE].ok()).toBe(undefined);
+    expect(parsed.passcode[FETCH_PARSE].ok()).toEqual(["", "", ""]);
   });
 
   it("reads the default, then goes back to it after a write with reset", async () => {
@@ -1869,13 +1898,12 @@ describe("make_fetch_parser write only containers", () => {
     expect(parsed.save.ok()).toBe(false);
   });
 
-  it("leaves out an object, a record and a tuple of only write only members", async () => {
+  it("leaves out an object and a record of only write only members", async () => {
     const { parsed, send } = parser_from(
       {
         id: "n",
-        settings: { reboot: "bwo", pin: "swo" },
-        users: ["{}", { password: "swo" }],
-        point: ["nwo", "nwo"],
+        settings: { reboot: ["?", "bwo", () => false], pin: ["?", "swo", () => ""] },
+        users: ["{}", { password: ["?", "swo", () => ""] }],
       },
       { id: 1 },
     );
@@ -1885,17 +1913,18 @@ describe("make_fetch_parser write only containers", () => {
     expect(send).toHaveBeenLastCalledWith({ settings: { reboot: true } });
     await parsed.users["anna"]!.password.write("secret");
     expect(send).toHaveBeenLastCalledWith({ users: { anna: { password: "secret" } } });
-    await parsed.point[1].write(4);
-    expect(send).toHaveBeenLastCalledWith({ point: { 1: 4 } });
   });
 
-  it("still throws for a write only member mixed into a list that is received", () => {
+  it("still throws for a write only member mixed into a list that is received, and for a list of them, there are no write only tuples", () => {
     const write = async () => ok(undefined);
     const made = (schema: FetchSchema) => () => make_fetch_parser(() => "/x", 1_000, schema, { write });
-    expect(made({ point: ["n", "nwo"] })).toThrow("write only");
-    expect(made({ fixed: [2, ["n", "nwo"]] })).toThrow("write only");
-    expect(made({ list: [0, "nwo"] })).toThrow("write only");
-    expect(made({ items: [0, { cmd: [2, "nwo"] }, { write: "all" }] })).toThrow("write only");
+    const member = ["?", "nwo", () => 0] as const;
+    expect(made({ point: ["n", member] })).toThrow("write only");
+    expect(made({ fixed: [2, ["n", member]] })).toThrow("write only");
+    expect(made({ list: [0, member] })).toThrow("write only");
+    expect(made({ items: [0, { cmd: [2, member] }, { write: "all" }] })).toThrow("write only");
+    //A list of members with a default is a union, a fixed array or an object holds several
+    expect(made({ point: [member, member] })).toThrow("write only");
   });
 });
 
@@ -1922,7 +1951,9 @@ describe("make_fetch_parser defaults", () => {
       settings: ["?", { eco: "b", level: "n" }, () => ({ eco: false, level: 1 })],
       tags: ["?", [0, "s"], () => []],
     } as const satisfies FetchSchema;
-    expect(() => make_fetch_parser(() => "/x", 1_000, schema, { write })).not.toThrow();
+    expect(() => {
+      make_fetch_parser(() => "/x", 1_000, schema, { write });
+    }).not.toThrow();
   });
 
   it("refuses a default of a container that does not match it, with the path in the error", () => {
@@ -1958,12 +1989,13 @@ describe("make_fetch_parser defaults", () => {
 });
 
 describe("make_fetch_parser whole writes of write only containers", () => {
+  const N = ["?", "nwo", () => 0] as const;
   const SCHEMA = {
     amount: "n",
-    move: { start: "nwo", end: "nwo", offset: "nwo" },
-    delete: { start: "nwo", end: "nwo" },
+    move: { start: N, end: N, offset: N },
+    delete: { start: N, end: N },
     delete_all: ["wo", {}],
-    auto: { start: "nwo", count: "?nwo" },
+    auto: { start: N, count: ["?", "nwo", () => 1] },
   } as const satisfies FetchSchema;
   /**A parser whose fetch gives body, and its write mock*/
   const parser_from = <const S extends FetchSchema>(
@@ -1980,40 +2012,58 @@ describe("make_fetch_parser whole writes of write only containers", () => {
     return { parsed, send };
   };
 
-  it("sends a write only object written whole as one payload, and reads undefined", async () => {
+  it("sends a write only object written whole as one payload, it reads the defaults of its members, then what was written", async () => {
     const { parsed, send } = parser_from(SCHEMA);
 
+    expect(parsed.move[FETCH_PARSE].ok()).toEqual({ start: 0, end: 0, offset: 0 });
     expect((await parsed.move[FETCH_PARSE].write({ start: 3, end: 9, offset: -2 })).ok).toBe(true);
     expect(send).toHaveBeenCalledWith({ move: { start: 3, end: 9, offset: -2 } });
-    expect(parsed.move[FETCH_PARSE].ok()).toBe(undefined);
-    //The member states stay
+    expect(parsed.move[FETCH_PARSE].ok()).toEqual({ start: 3, end: 9, offset: -2 });
+    //The member states stay, a whole write does not change what they read
+    expect(parsed.move.start.ok()).toBe(0);
     await parsed.move.start.write(4);
     expect(send).toHaveBeenLastCalledWith({ move: { start: 4 } });
   });
 
-  it("sends an empty object for a command without parameters", async () => {
+  it("goes back to the last value written whole successfully when a whole write fails", async () => {
+    const { parsed, send } = parser_from(SCHEMA);
+    send.mockResolvedValueOnce(ok(undefined)).mockResolvedValueOnce(err_nice(TEST_ERROR, "Rejected"));
+
+    await parsed.move[FETCH_PARSE].write({ start: 1, end: 2, offset: 3 });
+    const failed = await parsed.move[FETCH_PARSE].write({ start: 4, end: 5, offset: 6 });
+
+    expect(failed.err && failed.error.kind).toBe(TEST_ERROR);
+    expect(parsed.move[FETCH_PARSE].ok()).toEqual({ start: 1, end: 2, offset: 3 });
+  });
+
+  it("sends an empty object for a command without parameters, which reads an empty object", async () => {
     const { parsed, send } = parser_from(SCHEMA);
 
+    expect(parsed.delete_all[FETCH_PARSE].ok()).toEqual({});
     expect((await parsed.delete_all[FETCH_PARSE].write({})).ok).toBe(true);
 
     expect(send).toHaveBeenCalledWith({ delete_all: {} });
   });
 
-  it("leaves out an optional member that is not written, and sends it when it is", async () => {
+  it("needs every member in a whole write, as each has a default", async () => {
     const { parsed, send } = parser_from(SCHEMA);
 
-    await parsed.auto[FETCH_PARSE].write({ start: 1 });
+    expect(parsed.auto[FETCH_PARSE].ok()).toEqual({ start: 0, count: 1 });
     await parsed.auto[FETCH_PARSE].write({ start: 1, count: 5 });
     await parsed.auto.count.write(2);
 
-    expect(send).toHaveBeenNthCalledWith(1, { auto: { start: 1 } });
-    expect(send).toHaveBeenNthCalledWith(2, { auto: { start: 1, count: 5 } });
-    expect(send).toHaveBeenNthCalledWith(3, { auto: { count: 2 } });
+    expect(send).toHaveBeenNthCalledWith(1, { auto: { start: 1, count: 5 } });
+    expect(send).toHaveBeenNthCalledWith(2, { auto: { count: 2 } });
+    const compile_only = () => {
+      // @ts-expect-error count is missing
+      void parsed.auto[FETCH_PARSE].write({ start: 1 });
+    };
+    expect(compile_only).toBeTypeOf("function");
   });
 
   it("writes a write only object nested in a received one", async () => {
     const { parsed, send } = parser_from(
-      { device: { name: "s", reset: { hard: "bwo", delay: "nwo" }, stop: ["wo", {}] } },
+      { device: { name: "s", reset: { hard: ["?", "bwo", () => false], delay: N }, stop: ["wo", {}] } },
       { device: { name: "A" } },
     );
 
@@ -2026,7 +2076,7 @@ describe("make_fetch_parser whole writes of write only containers", () => {
 
   it("writes a write only object in a keyed dynamic array item, shifted by array_start", async () => {
     const { parsed, send } = parser_from(
-      { pumps: [0, { id: "n", move: { to: "nwo" }, stop: ["wo", {}] }, { key: "id" }] },
+      { pumps: [0, { id: "n", move: { to: N }, stop: ["wo", {}] }, { key: "id" }] },
       { pumps: [{ id: 7 }, { id: 9 }] },
       { array_start: 1 },
     );
@@ -2039,27 +2089,26 @@ describe("make_fetch_parser whole writes of write only containers", () => {
     expect(send).toHaveBeenNthCalledWith(2, { pumps: { 1: { stop: {} } } });
   });
 
-  it("writes a write only fixed array, tuple and record whole, with their starts", async () => {
+  it("writes a write only fixed array and record whole, with their starts", async () => {
     const { parsed, send } = parser_from(
       {
-        passcode: [3, "swo", { start: 1 }],
-        point: ["nwo", "swo"],
-        users: ["{}", { password: "swo" }],
-        nested: [2, { level: "nwo" }],
+        passcode: [3, ["?", "swo", () => ""], { start: 1 }],
+        users: ["{}", { password: ["?", "swo", () => ""] }],
+        nested: [2, { level: N }],
       },
       {},
       { array_start: 10 },
     );
 
+    expect(parsed.users[FETCH_PARSE].ok()).toEqual({});
+    expect(parsed.nested[FETCH_PARSE].ok()).toEqual([{ level: 0 }, { level: 0 }]);
     await parsed.passcode[FETCH_PARSE].write(["a", "b", "c"]);
-    await parsed.point[FETCH_PARSE].write([1, "x"]);
     await parsed.users[FETCH_PARSE].write({ anna: { password: "p" }, bo: { password: "q" } });
     await parsed.nested[FETCH_PARSE].write([{ level: 1 }, { level: 2 }]);
 
     expect(send).toHaveBeenNthCalledWith(1, { passcode: { 1: "a", 2: "b", 3: "c" } });
-    expect(send).toHaveBeenNthCalledWith(2, { point: { 10: 1, 11: "x" } });
-    expect(send).toHaveBeenNthCalledWith(3, { users: { anna: { password: "p" }, bo: { password: "q" } } });
-    expect(send).toHaveBeenNthCalledWith(4, { nested: { 10: { level: 1 }, 11: { level: 2 } } });
+    expect(send).toHaveBeenNthCalledWith(2, { users: { anna: { password: "p" }, bo: { password: "q" } } });
+    expect(send).toHaveBeenNthCalledWith(3, { nested: { 10: { level: 1 }, 11: { level: 2 } } });
   });
 
   it("ignores the containers when the server sends them anyway", async () => {
@@ -2106,13 +2155,13 @@ describe("make_fetch_parser whole writes of write only containers", () => {
         void parsed.move[FETCH_PARSE].write({ start: 1, end: 2, offset: 3 });
         void parsed.move.end.write(5);
         void parsed.auto.count.write(2);
-        void parsed.auto[FETCH_PARSE].write({ start: 1 });
+        void parsed.auto[FETCH_PARSE].write({ start: 1, count: 3 });
         await vi.advanceTimersByTimeAsync(50);
 
         expect(send.mock.calls).toEqual([
           [{ move: { start: 1, end: 2, offset: 3 } }],
           [{ move: { end: 5 }, auto: { count: 2 } }],
-          [{ auto: { start: 1 } }],
+          [{ auto: { start: 1, count: 3 } }],
         ]);
       }));
 
@@ -2134,23 +2183,14 @@ describe("make_fetch_parser whole writes of write only containers", () => {
       }));
   });
 
-  it("types the whole write from the members, optional ones from the ? prefix", () => {
+  it("types the state of a write only container from its members, read and written with the same type", () => {
     const { parsed } = parser_from(SCHEMA);
-    type WriteOf<S> = S extends { write(value: infer W): unknown } ? W : never;
 
-    expectTypeOf<WriteOf<(typeof parsed.move)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
-      start: number;
-      end: number;
-      offset: number;
-    }>();
-    expectTypeOf<WriteOf<(typeof parsed.auto)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
-      start: number;
-      count?: number;
-    }>();
-    expectTypeOf<WriteOf<(typeof parsed.delete_all)[typeof FETCH_PARSE]>>().toEqualTypeOf<Record<string, never>>();
-    expectTypeOf(parsed.move[FETCH_PARSE].ok()).toEqualTypeOf<undefined>();
-    //The member with the prefix writes its type, not undefined
-    expectTypeOf<WriteOf<typeof parsed.auto.count>>().toEqualTypeOf<number>();
+    expectTypeOf(parsed.move[FETCH_PARSE]).toEqualTypeOf<
+      StateROSW<{ start: number; end: number; offset: number }>
+    >();
+    expectTypeOf(parsed.auto[FETCH_PARSE].ok()).toEqualTypeOf<{ start: number; count: number }>();
+    expectTypeOf(parsed.delete_all[FETCH_PARSE]).toEqualTypeOf<StateROSW<Record<string, never>>>();
     //They are not received, so not in the value
     expectTypeOf<StateRV<(typeof parsed)[typeof FETCH_PARSE]>>().toEqualTypeOf<{ amount: number }>();
 
@@ -2198,7 +2238,6 @@ describe("make_fetch_parser whole writes of received containers", () => {
     });
     return { parsed, send };
   };
-  type WriteOf<S> = S extends { write(value: infer W): unknown } ? W : never;
 
   it("sends a container written whole as one payload, and reads the received value", async () => {
     const { parsed, send } = parser_from({ setpoint: SETPOINT, name: "s" }, BODY);
@@ -2223,20 +2262,20 @@ describe("make_fetch_parser whole writes of received containers", () => {
     expect(written.err && written.error.kind).toBe(TEST_ERROR);
   });
 
-  it("sends only the writable and write only members, and leaves out ? members not given", async () => {
+  it("writes the received members, leaves out the write only ones, and the ? ones not given", async () => {
     const { parsed, send } = parser_from({
-      motor: { name: "s", speed: "nw", limit: "?nw", mode: ["?", "sw", () => "auto"], pin: "?swo" },
+      motor: { speed: "nw", limit: "?nw", mode: ["?", "sw", () => "auto"], pin: ["?", "swo", () => ""] },
     });
 
-    await parsed.motor[FETCH_PARSE].write({ speed: 5 });
-    await parsed.motor[FETCH_PARSE].write({ speed: 6, limit: 2, mode: "manual", pin: "1234" });
-    //A read only member is not sent, also when a cast gets it past the type
-    await parsed.motor[FETCH_PARSE].write({ speed: 7, name: "x" } as never);
+    await parsed.motor[FETCH_PARSE].write({ speed: 5, mode: "auto" });
+    await parsed.motor[FETCH_PARSE].write({ speed: 6, limit: 2, mode: "manual" });
+    //A write only member is not part of the value, also when a cast gets it past the type
+    await parsed.motor[FETCH_PARSE].write({ speed: 7, mode: "auto", pin: "1234" } as never);
 
     expect(send.mock.calls).toEqual([
-      [{ motor: { speed: 5 } }],
-      [{ motor: { speed: 6, limit: 2, mode: "manual", pin: "1234" } }],
-      [{ motor: { speed: 7 } }],
+      [{ motor: { speed: 5, mode: "auto" } }],
+      [{ motor: { speed: 6, limit: 2, mode: "manual" } }],
+      [{ motor: { speed: 7, mode: "auto" } }],
     ]);
   });
 
@@ -2247,7 +2286,7 @@ describe("make_fetch_parser whole writes of received containers", () => {
           limits: { low: "nw", high: "nw" },
           gains: [2, "nw", { start: 1 }],
           point: ["nw", "sw"],
-          names: ["{}", { label: "sw", id: "n" }],
+          names: ["{}", { label: "sw" }],
         },
       },
       {},
@@ -2277,74 +2316,77 @@ describe("make_fetch_parser whole writes of received containers", () => {
     ]);
   });
 
-  it("leaves out dynamic arrays and tuples with read only positions", async () => {
-    const { parsed, send } = parser_from(
-      { panel: { level: "nw", list: [0, "nw"], all: [0, "nw", { write: "all" }], point: ["n", "sw"] } },
-      { panel: { level: 0, list: [1], all: [2], point: [1, "a"] } },
-    );
-
-    await parsed.panel[FETCH_PARSE].write({ level: 1, list: [5], all: [6], point: [2, "b"] } as never);
-
-    expect(send.mock.calls).toEqual([[{ panel: { level: 1 } }]]);
-  });
-
-  it("keeps the state of a container without such members read only", () => {
-    const { parsed } = parser_from({ info: { name: "s", list: [0, "nw"] }, point: ["n", "sw"] });
+  it("keeps a container read only when a received member can not be written, a read only member, a dynamic array or a tuple with a read only position", () => {
+    const { parsed } = parser_from({
+      info: { name: "s", level: "nw" },
+      lists: { level: "nw", list: [0, "nw"] },
+      all: { level: "nw", items: [0, "nw", { write: "all" }] },
+      point: ["n", "sw"],
+      settings: { level: "nw", sub: { a: "nw" } },
+    });
 
     expect(parsed.info[FETCH_PARSE].writable).toBe(false);
+    expect(parsed.lists[FETCH_PARSE].writable).toBe(false);
+    expect(parsed.all[FETCH_PARSE].writable).toBe(false);
     expect(parsed.point[FETCH_PARSE].writable).toBe(false);
+    expect(parsed.settings[FETCH_PARSE].writable).toBe(true);
     //Not a writable state, so its write may not exist
-    expectTypeOf(parsed.info[FETCH_PARSE]).toEqualTypeOf<StateREA<{ name: string; list: number[] }>>();
+    expectTypeOf(parsed.info[FETCH_PARSE]).toEqualTypeOf<StateREA<{ name: string; level: number }>>();
+    expectTypeOf(parsed.lists[FETCH_PARSE]).toEqualTypeOf<StateREA<{ level: number; list: number[] }>>();
     expectTypeOf(parsed.point[FETCH_PARSE]).toEqualTypeOf<StateREA<readonly [number, string]>>();
+    expectTypeOf(parsed.settings[FETCH_PARSE]).toEqualTypeOf<StateREAW<{ level: number; sub: { a: number } }>>();
   });
 
-  it("writes an item of a keyed dynamic array whole, found by its key", async () => {
+  it("writes a writable part of an item of a keyed dynamic array whole, found by its key", async () => {
     const { parsed, send } = parser_from(
-      { pumps: [0, { id: "n", speed: "nw", on: "bw" }, { key: "id" }] },
-      { pumps: [{ id: 7, speed: 1, on: false }, { id: 9, speed: 2, on: true }] },
+      { pumps: [0, { id: "n", settings: { speed: "nw", on: "bw" } }, { key: "id" }] },
+      { pumps: [{ id: 7, settings: { speed: 1, on: false } }, { id: 9, settings: { speed: 2, on: true } }] },
       { array_start: 1 },
     );
     await (parsed.pumps as State<unknown>).read();
 
-    await parsed.pumps[1]![FETCH_PARSE].write({ speed: 5, on: false });
+    await parsed.pumps[1]!.settings[FETCH_PARSE].write({ speed: 5, on: false });
 
-    expect(send.mock.calls).toEqual([[{ pumps: { 2: { speed: 5, on: false } } }]]);
+    expect(send.mock.calls).toEqual([[{ pumps: { 2: { settings: { speed: 5, on: false } } } }]]);
   });
 
-  it("sends the whole array with the members set for an item of a write all array", async () => {
+  it("sends the whole array with the members set for a part of an item of a write all array", async () => {
     const { parsed, send } = parser_from(
-      { zones: [0, { name: "s", low: "nw", high: "nw" }, { write: "all" }] },
-      { zones: [{ name: "a", low: 1, high: 2 }, { name: "b", low: 3, high: 4 }] },
+      { zones: [0, { name: "s", limits: { low: "nw", high: "nw" } }, { write: "all" }] },
+      { zones: [{ name: "a", limits: { low: 1, high: 2 } }, { name: "b", limits: { low: 3, high: 4 } }] },
     );
     await (parsed.zones as State<unknown>).read();
 
-    await parsed.zones[1]![FETCH_PARSE].write({ low: 5, high: 6 });
+    await parsed.zones[1]!.limits[FETCH_PARSE].write({ low: 5, high: 6 });
 
     expect(send.mock.calls).toEqual([
-      [{ zones: [{ name: "a", low: 1, high: 2 }, { name: "b", low: 5, high: 6 }] }],
+      [{ zones: [{ name: "a", limits: { low: 1, high: 2 } }, { name: "b", limits: { low: 5, high: 6 } }] }],
     ]);
   });
 
-  it("writes the root whole", async () => {
+  it("writes the root whole when all of it can be written, else the root is read only", async () => {
     const { parsed, send } = parser_from(
-      { name: "sw", count: "n", limits: { low: "nw" } },
-      { name: "A", count: 1, limits: { low: 0 } },
+      { name: "sw", limits: { low: "nw" } },
+      { name: "A", limits: { low: 0 } },
     );
 
-    expect(await parsed[FETCH_PARSE].read()).toEqual(ok({ name: "A", count: 1, limits: { low: 0 } }));
+    expect(await parsed[FETCH_PARSE].read()).toEqual(ok({ name: "A", limits: { low: 0 } }));
     await parsed[FETCH_PARSE].write({ name: "B", limits: { low: 1 } });
 
     expect(send.mock.calls).toEqual([[{ name: "B", limits: { low: 1 } }]]);
+    const read_only = parser_from({ name: "sw", count: "n" }, { name: "A", count: 1 }).parsed;
+    expect(read_only[FETCH_PARSE].writable).toBe(false);
+    expect(await read_only[FETCH_PARSE].read()).toEqual(ok({ name: "A", count: 1 }));
   });
 
-  it("reads an empty object for a root of only write only members, and writes it whole", async () => {
-    const { parsed, send } = parser_from({ restart: "bwo", pin: "?swo" }, {});
+  it("makes a root of only write only members a write only container", async () => {
+    const { parsed, send } = parser_from({ restart: ["?", "bwo", () => false], pin: ["?", "swo", () => ""] }, {});
 
-    expect(await parsed[FETCH_PARSE].read()).toEqual(ok({}));
-    await parsed[FETCH_PARSE].write({ restart: true });
+    expect(parsed[FETCH_PARSE].ok()).toEqual({ restart: false, pin: "" });
+    await parsed[FETCH_PARSE].write({ restart: true, pin: "1" });
 
-    expect(send.mock.calls).toEqual([[{ restart: true }]]);
-    expectTypeOf<WriteOf<(typeof parsed)[typeof FETCH_PARSE]>>().toEqualTypeOf<{ restart: boolean; pin?: string }>();
+    expect(send.mock.calls).toEqual([[{ restart: true, pin: "1" }]]);
+    expectTypeOf(parsed[FETCH_PARSE]).toEqualTypeOf<StateROSW<{ restart: boolean; pin: string }>>();
   });
 
   it("with write_debounce, is never merged with writes in its container", async () => {
@@ -2368,46 +2410,26 @@ describe("make_fetch_parser whole writes of received containers", () => {
     }
   });
 
-  it("types the whole write from the writable and write only members, optional ones from the ? prefix", () => {
+  it("types the state of a received container by its value, which it is also written with", () => {
     const { parsed } = parser_from({
       setpoint: SETPOINT,
       motor: {
-        name: "s",
         speed: "nw",
         limit: "?nw",
         mode: ["?", "sw", () => "auto"],
-        pin: "swo",
-        list: [0, "nw"],
-        point: ["n", "sw"],
+        pin: ["?", "swo", () => ""],
         gains: [2, "nw"],
         sub: ["?", { a: "nw" }],
       },
       count: "n",
     });
 
-    expectTypeOf<WriteOf<(typeof parsed.setpoint)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
-      min: number;
-      max: number;
-      unit: string;
-      azimuth: boolean;
-      neutral: number;
-    }>();
-    expectTypeOf<StateRV<(typeof parsed.setpoint)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
-      min: number;
-      max: number;
-      unit: string;
-      azimuth: boolean;
-      neutral: number;
-    }>();
-    expectTypeOf<WriteOf<(typeof parsed.motor)[typeof FETCH_PARSE]>>().toEqualTypeOf<{
-      speed: number;
-      pin: string;
-      gains: [number, number];
-      limit?: number;
-      mode?: string;
-      sub?: { a: number };
-    }>();
-    expectTypeOf<keyof WriteOf<(typeof parsed)[typeof FETCH_PARSE]>>().toEqualTypeOf<"setpoint" | "motor">();
+    expectTypeOf(parsed.setpoint[FETCH_PARSE]).toEqualTypeOf<
+      StateREAW<{ min: number; max: number; unit: string; azimuth: boolean; neutral: number }>
+    >();
+    expectTypeOf(parsed.motor[FETCH_PARSE]).toEqualTypeOf<
+      StateREAW<{ speed: number; mode: string; gains: [number, number]; limit?: number; sub?: { a: number } }>
+    >();
 
     const compile_only = () => {
       // @ts-expect-error neutral is missing
@@ -2416,15 +2438,9 @@ describe("make_fetch_parser whole writes of received containers", () => {
       void parsed.setpoint[FETCH_PARSE].write({ min: 1, max: 2, unit: 3, azimuth: true, neutral: 0 });
       // @ts-expect-error extra is not a member
       void parsed.setpoint[FETCH_PARSE].write({ min: 1, max: 2, unit: "m", azimuth: true, neutral: 0, extra: 1 });
-      // @ts-expect-error name is read only
-      void parsed.motor[FETCH_PARSE].write({ speed: 1, pin: "1", gains: [1, 2], name: "x" });
+      // @ts-expect-error count is read only, so the root is, its write may not exist
+      void parsed[FETCH_PARSE].write({});
     };
     expect(compile_only).toBeTypeOf("function");
-  });
-
-  it("makes defaulted write only members optional in the whole write of a write only container", () => {
-    const { parsed } = parser_from({ cmd: { to: "nwo", speed: ["?", "nwo", () => 1] } });
-
-    expectTypeOf<WriteOf<(typeof parsed.cmd)[typeof FETCH_PARSE]>>().toEqualTypeOf<{ to: number; speed?: number }>();
   });
 });

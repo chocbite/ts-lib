@@ -17,12 +17,17 @@ import {
   StateHelper as Helper,
   HelperRelated as HELToREL,
   StateResult as SR,
+  type StateWriteOf,
+  type StateWriteType,
   StateROA,
   StateROAW,
   type State,
   type StateREA,
   type StateREAW,
 } from "./types";
+
+/**What a remote state giving results of type RRT is written with, see StateWriteType*/
+type W<RRT extends SR<any>> = StateWriteOf<RRT>;
 
 //##################################################################################################################################################
 //      _________     _______  ______  _____
@@ -33,8 +38,7 @@ import {
 //        |_|     |_|  |_|    |______|_____/
 export interface StateRemoteOwner<
   RRT extends SR<any>,
-  WT,
-  HEL extends Helper<RRT, WT, any>,
+  HEL extends Helper<RRT, W<RRT>, any>,
 > {
   /**Updates the value and fulfills all promises for value
    * @param update if true, also updates the buffer and notifies subscribers, otherwise only fulfills the promises for single gets*/
@@ -43,49 +47,45 @@ export interface StateRemoteOwner<
   update_value(value: RRT): void;
   /**Gets the current buffer value*/
   get buffer(): RRT | undefined;
-  get state(): State<ResultInferOk<RRT>, HELToREL<HEL>, WT>;
+  get state(): State<ResultInferOk<RRT>, HELToREL<HEL>>;
   /**Sets the state that decides if writing is allowed right now, undefined removes the gate */
   set_write_enabled(gate: State<boolean> | undefined): void;
 }
 
 export type StateRemoteFuncROA<
-  RT,
-  HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper,
-  WT = any,
-> = StateROA<RT, HELToREL<HEL>, WT> &
-  StateRemoteOwner<ResultOk<RT>, WT, HELToREL<HEL>> & {
-    readonly read_only: StateROA<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateROAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper,
+> = StateROA<T, HELToREL<HEL>> &
+  StateRemoteOwner<ResultOk<T>, HELToREL<HEL>> & {
+    readonly read_only: StateROA<T, HELToREL<HEL>>;
+    readonly read_write?: StateROAW<T, HELToREL<HEL>>;
   };
 
 export type StateRemoteFuncREA<
-  RT,
-  HEL extends Helper<SR<RT>, WT, any> = NoHelper,
-  WT = any,
-> = StateREA<RT, HELToREL<HEL>, WT> &
-  StateRemoteOwner<SR<RT>, WT, HEL> & {
-    readonly read_only: StateREA<RT, HELToREL<HEL>, WT>;
-    readonly read_write?: StateREAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<SR<T>, StateWriteType<T>, any> = NoHelper,
+> = StateREA<T, HELToREL<HEL>> &
+  StateRemoteOwner<SR<T>, HEL> & {
+    readonly read_only: StateREA<T, HELToREL<HEL>>;
+    readonly read_write?: StateREAW<T, HELToREL<HEL>>;
   };
 
 export type StateRemoteFuncROAW<
-  RT,
-  HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper,
-  WT = RT,
-> = StateROAW<RT, HELToREL<HEL>, WT> &
-  StateRemoteOwner<ResultOk<RT>, WT, HELToREL<HEL>> & {
-    readonly read_only: StateROA<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateROAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper,
+> = StateROAW<T, HELToREL<HEL>> &
+  StateRemoteOwner<ResultOk<T>, HELToREL<HEL>> & {
+    readonly read_only: StateROA<T, HELToREL<HEL>>;
+    readonly read_write: StateROAW<T, HELToREL<HEL>>;
   };
 
 export type StateRemoteFuncREAW<
-  RT,
-  HEL extends Helper<SR<RT>, WT, any> = NoHelper,
-  WT = RT,
-> = StateREAW<RT, HELToREL<HEL>, WT> &
-  StateRemoteOwner<SR<RT>, WT, HELToREL<HEL>> & {
-    readonly read_only: StateREA<RT, HELToREL<HEL>, WT>;
-    readonly read_write: StateREAW<RT, HELToREL<HEL>, WT>;
+  T,
+  HEL extends Helper<SR<T>, StateWriteType<T>, any> = NoHelper,
+> = StateREAW<T, HELToREL<HEL>> &
+  StateRemoteOwner<SR<T>, HELToREL<HEL>> & {
+    readonly read_only: StateREA<T, HELToREL<HEL>>;
+    readonly read_write: StateREAW<T, HELToREL<HEL>>;
   };
 
 //##################################################################################################################################################
@@ -109,16 +109,14 @@ export type StateRemoteFuncREAW<
  * When a subscriber is added the debounce delay is added before setupConnection is called
  * likevise when the last subscriber unsubscribes the retention delay is added before teardownConnection is called
  * this can prevent unneeded calls if the user is switching around quickly between things referencing states
- * @template RT - The type of the state’s value when read.
  * @template RRT - The type of the state’s result
- * @template REL - The type of related states, defaults to an empty object.*/
+ * @template HEL - The helper of the state, its related states are the related states of the state*/
 export abstract class StateRemote<
   RRT extends SR<any>,
-  WT,
-  HEL extends Helper<RRT, WT, OptionNone>,
+  HEL extends Helper<RRT, W<RRT>, OptionNone>,
 >
-  extends StateBase<RRT, WT, HELToREL<HEL>>
-  implements StateRemoteOwner<RRT, WT, HEL>
+  extends StateBase<RRT, HELToREL<HEL>>
+  implements StateRemoteOwner<RRT, HEL>
 {
   #valid: number | true = 0;
   #fetching: boolean = false;
@@ -126,7 +124,7 @@ export abstract class StateRemote<
   #retention_timout: ReturnType<typeof setTimeout> | 0 = 0;
   #debounce_timout: ReturnType<typeof setTimeout> | 0 = 0;
   #timeout_timout: ReturnType<typeof setTimeout> | 0 = 0;
-  #write_buffer?: WT;
+  #write_buffer?: W<RRT>;
   #write_debounce_timout: ReturnType<typeof setTimeout> | 0 = 0;
   #write_promises: ((val: SR<void>) => void)[] = [];
 
@@ -184,22 +182,22 @@ export abstract class StateRemote<
   }
 
   /**Called when the state is read, returns the value once*/
-  protected abstract single_get(state: StateRemoteOwner<RRT, WT, HEL>): void;
+  protected abstract single_get(state: StateRemoteOwner<RRT, HEL>): void;
 
   /**Called when state is subscribed to to setup connection to remote resource*/
   protected abstract setup_connection(
-    state: StateRemoteOwner<RRT, WT, HEL>,
+    state: StateRemoteOwner<RRT, HEL>,
   ): void;
 
   /**Called when state is no longer subscribed to to cleanup connection to remote resource*/
   protected abstract teardown_connection(
-    state: StateRemoteOwner<RRT, WT, HEL>,
+    state: StateRemoteOwner<RRT, HEL>,
   ): void;
 
   /**Called after write debounce finished with the last written value*/
   protected abstract write_action(
-    value: WT,
-    state: StateRemoteOwner<RRT, WT, HEL>,
+    value: W<RRT>,
+    state: StateRemoteOwner<RRT, HEL>,
   ): PromiseLike<SR<void>>;
 
   update_single(value: RRT, update: boolean = false) {
@@ -226,14 +224,14 @@ export abstract class StateRemote<
   }
 
   get state() {
-    return this as State<ResultInferOk<RRT>, any, WT>;
+    return this as State<ResultInferOk<RRT>, any>;
   }
   get read_only() {
-    return this.read_only_view() as StateREA<ResultInferOk<RRT>, any, WT>;
+    return this.read_only_view() as StateREA<ResultInferOk<RRT>, any>;
   }
   get read_write() {
     return this.writable
-      ? (this as State<ResultInferOk<RRT>, any, WT>)
+      ? (this as State<ResultInferOk<RRT>, any>)
       : undefined;
   }
   set_write_enabled(gate: State<boolean> | undefined): void {
@@ -275,11 +273,11 @@ export abstract class StateRemote<
   //#Writer Context
   abstract get writable(): boolean;
 
-  write(value: WT): PromiseLike<SR<void>> {
+  write(value: W<RRT>): PromiseLike<SR<void>> {
     return this.write_gated(() => this.#write_debounced(value));
   }
 
-  #write_debounced(value: WT): PromiseLike<SR<void>> {
+  #write_debounced(value: W<RRT>): PromiseLike<SR<void>> {
     this.#write_buffer = value;
     if (this.write_debounce === 0) return this.#write_action_safe(value);
     else if (this.#write_debounce_timout === 0)
@@ -298,7 +296,7 @@ export abstract class StateRemote<
   }
 
   /**Runs write_action, a throwing write_action gives an error result as write never rejects*/
-  async #write_action_safe(value: WT): Promise<SR<void>> {
+  async #write_action_safe(value: W<RRT>): Promise<SR<void>> {
     try {
       return await this.write_action(value, this);
     } catch (e) {
@@ -316,27 +314,25 @@ export abstract class StateRemote<
 //     |_|     \____/|_| \_|\_____|  |_|  |_____\____/|_| \_|  \_____|______/_/    \_\_____/_____/
 
 /**Alternative state resource which can be initialized with functions
- * @template RT - The type of the state’s value when read.
- * @template WT - The type which can be written to the state.
- * @template REL - The type of related states, defaults to an empty object.*/
+ * @template RRT - The type of the state’s result
+ * @template HEL - The helper of the state, its related states are the related states of the state*/
 class Func<
   RRT extends SR<any>,
-  WT,
-  HEL extends Helper<RRT, WT, OptionNone>,
-> extends StateRemote<RRT, WT, HEL> {
+  HEL extends Helper<RRT, W<RRT>, OptionNone>,
+> extends StateRemote<RRT, HEL> {
   constructor(
     read_ok: boolean,
-    once: (state: StateRemoteOwner<RRT, WT, HEL>) => void,
-    setup: (state: StateRemoteOwner<RRT, WT, HEL>) => void,
-    teardown: (state: StateRemoteOwner<RRT, WT, HEL>) => void,
+    once: (state: StateRemoteOwner<RRT, HEL>) => void,
+    setup: (state: StateRemoteOwner<RRT, HEL>) => void,
+    teardown: (state: StateRemoteOwner<RRT, HEL>) => void,
     timeout: number,
     debounce: number,
     validity: number | true,
     retention: number,
     write_debounce?: number,
     write_action?: (
-      value: WT,
-      state: StateRemoteOwner<RRT, WT, HEL>,
+      value: W<RRT>,
+      state: StateRemoteOwner<RRT, HEL>,
     ) => PromiseLike<SR<void>>,
     helper?: HEL,
   ) {
@@ -364,8 +360,8 @@ class Func<
 
   #rok: boolean;
   #write_action?: (
-    value: WT,
-    state: StateRemoteOwner<RRT, WT, HEL>,
+    value: W<RRT>,
+    state: StateRemoteOwner<RRT, HEL>,
   ) => PromiseLike<SR<void>>;
 
   get rok(): boolean {
@@ -373,21 +369,21 @@ class Func<
   }
 
   /**Called when the state is read, returns the value once*/
-  protected single_get(_state: StateRemoteOwner<RRT, WT, HEL>): void {}
+  protected single_get(_state: StateRemoteOwner<RRT, HEL>): void {}
 
   /**Called when state is subscribed to to setup connection to remote resource*/
-  protected setup_connection(_state: StateRemoteOwner<RRT, WT, HEL>): void {}
+  protected setup_connection(_state: StateRemoteOwner<RRT, HEL>): void {}
 
   /**Called when state is no longer subscribed to to cleanup connection to remote resource*/
-  protected teardown_connection(_state: StateRemoteOwner<RRT, WT, HEL>): void {}
+  protected teardown_connection(_state: StateRemoteOwner<RRT, HEL>): void {}
 
   get writable(): boolean {
     return Boolean(this.#write_action);
   }
 
   protected write_action(
-    value: WT,
-    state: StateRemoteOwner<RRT, WT, HEL>,
+    value: W<RRT>,
+    state: StateRemoteOwner<RRT, HEL>,
   ): PromiseLike<SR<void>> {
     if (this.#write_action) return this.#write_action(value, state);
     else return sync_resolve(not_writable());
@@ -396,10 +392,10 @@ class Func<
   related(): HELToREL<HEL> {
     return (this.#helper?.related() ?? none()) as HELToREL<HEL>;
   }
-  limit(value: WT): PromiseLike<SR<WT>> {
+  limit(value: W<RRT>): PromiseLike<SR<W<RRT>>> {
     return this.#helper?.limit(value) ?? sync_resolve(ok(value));
   }
-  check(value: WT): PromiseLike<SR<WT>> {
+  check(value: W<RRT>): PromiseLike<SR<W<RRT>>> {
     return this.write_gated(
       () => this.#helper?.check(value) ?? sync_resolve(ok(value)),
     );
@@ -435,7 +431,7 @@ interface FuncWriteTimes extends FuncTimes {
 
 const rea = {
   /**Alternative state resource which can be initialized with functions
-   * @template RT - The type of the state’s value when read.
+   * @template T - The type of the state’s value when read.
    * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
    * @param once function called when state value is requested once
    * @param setup function called when state has been subscribed to
@@ -443,14 +439,14 @@ const rea = {
    * @param times timing of value retrival and connection setup and teardown
    * @param helper helper to limit and check written values and to give related states
    * */
-  from<RT, HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper, WT = any>(
-    once: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
-    setup: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
-    teardown: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+    once: (state: StateRemoteOwner<SR<T>, HEL>) => void,
+    setup: (state: StateRemoteOwner<SR<T>, HEL>) => void,
+    teardown: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     times?: FuncTimes,
     helper?: HEL,
   ) {
-    return new Func<SR<RT>, WT, HEL>(
+    return new Func<SR<T>, HEL>(
       false,
       once,
       setup,
@@ -462,13 +458,13 @@ const rea = {
       undefined,
       undefined,
       helper,
-    ) as StateRemoteFuncREA<RT, HEL, WT>;
+    ) as StateRemoteFuncREA<T, HEL>;
   },
 };
 
 const roa = {
   /**Alternative state resource which can be initialized with functions
-   * @template RT - The type of the state’s value when read.
+   * @template T - The type of the state’s value when read.
    * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
    * @param once function called when state value is requested once
    * @param setup function called when state has been subscribed to
@@ -476,14 +472,14 @@ const roa = {
    * @param times timing of value retrival and connection setup and teardown
    * @param helper helper to limit and check written values and to give related states
    * */
-  from<RT, HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper, WT = any>(
-    once: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
-    setup: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
-    teardown: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+    once: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
+    setup: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
+    teardown: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     times?: FuncTimes,
     helper?: HEL,
   ) {
-    return new Func<ResultOk<RT>, WT, HEL>(
+    return new Func<ResultOk<T>, HEL>(
       true,
       once,
       setup,
@@ -495,15 +491,14 @@ const roa = {
       undefined,
       undefined,
       helper,
-    ) as StateRemoteFuncROA<RT, HEL, WT>;
+    ) as StateRemoteFuncROA<T, HEL>;
   },
 };
 
 const reaw = {
   /**Alternative state resource which can be initialized with functions
-   * @template RT - The type of the state’s value when read.
+   * @template T - The type of the state’s value when read.
    * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
-   * @template WT - The type which can be written to the state.
    * @param once function called when state value is requested once, returns a Err(string) on failure
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
@@ -511,18 +506,18 @@ const reaw = {
    * @param times timing of value retrival, connection setup and teardown and writes
    * @param helper helper to limit and check written values and to give related states
    * */
-  from<RT, HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper, WT = RT>(
-    once: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
-    setup: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
-    teardown: (state: StateRemoteOwner<SR<RT>, WT, HEL>) => void,
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+    once: (state: StateRemoteOwner<SR<T>, HEL>) => void,
+    setup: (state: StateRemoteOwner<SR<T>, HEL>) => void,
+    teardown: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     write_action?: (
-      value: WT,
-      state: StateRemoteOwner<SR<RT>, WT, HEL>,
+      value: StateWriteType<NoInfer<T>>,
+      state: StateRemoteOwner<SR<T>, HEL>,
     ) => PromiseLike<SR<void>>,
     times?: FuncWriteTimes,
     helper?: HEL,
   ) {
-    return new Func<SR<RT>, WT, HEL>(
+    return new Func<SR<T>, HEL>(
       false,
       once,
       setup,
@@ -534,15 +529,14 @@ const reaw = {
       times?.write_debounce ?? 0,
       write_action,
       helper,
-    ) as StateRemoteFuncREAW<RT, HEL, WT>;
+    ) as StateRemoteFuncREAW<T, HEL>;
   },
 };
 
 const roaw = {
   /**Alternative state resource which can be initialized with functions
-   * @template RT - The type of the state’s value when read.
+   * @template T - The type of the state’s value when read.
    * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
-   * @template WT - The type which can be written to the state.
    * @param once function called when state value is requested once, returns a Err(string) on failure
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
@@ -550,18 +544,18 @@ const roaw = {
    * @param times timing of value retrival, connection setup and teardown and writes
    * @param helper helper to limit and check written values and to give related states
    * */
-  from<RT, HEL extends Helper<ResultOk<RT>, WT, any> = NoHelper, WT = RT>(
-    once: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
-    setup: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
-    teardown: (state: StateRemoteOwner<ResultOk<RT>, WT, HEL>) => void,
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+    once: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
+    setup: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
+    teardown: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     write_action?: (
-      value: WT,
-      state: StateRemoteOwner<ResultOk<RT>, WT, HEL>,
+      value: StateWriteType<NoInfer<T>>,
+      state: StateRemoteOwner<ResultOk<T>, HEL>,
     ) => PromiseLike<SR<void>>,
     times?: FuncWriteTimes,
     helper?: HEL,
   ) {
-    return new Func<ResultOk<RT>, WT, HEL>(
+    return new Func<ResultOk<T>, HEL>(
       true,
       once,
       setup,
@@ -573,7 +567,7 @@ const roaw = {
       times?.write_debounce ?? 0,
       write_action,
       helper,
-    ) as StateRemoteFuncROAW<RT, HEL, WT>;
+    ) as StateRemoteFuncROAW<T, HEL>;
   },
 };
 

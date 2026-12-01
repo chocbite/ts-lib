@@ -15,18 +15,18 @@ const DROPDOWN_MULTI = {
   /**Most selections the user can select, 0 for no limit*/
   max: input_key<StateOrVal<number>>(),
 };
-export type FormDropDownMultiOptions<RT> = FormSelectorOptions<RT, RT[]> &
+export type FormDropDownMultiOptions<T> = FormSelectorOptions<T, T[]> &
   InputOptions<typeof DROPDOWN_MULTI>;
 export type FormDropDownMultiCreateOptions<
-  RT,
+  T,
   ID extends string | undefined,
-> = FormDropDownMultiOptions<RT> & FormValueCreateOptions<ID>;
+> = FormDropDownMultiOptions<T> & FormValueCreateOptions<ID>;
 
 /**Dropdown for selecting several of the selections in a small space, the value is the selected ones in the order of the selections*/
 class FormDropdownMulti<
-  RT,
+  T,
   ID extends string | undefined = string | undefined,
-> extends FormDropDownBase<RT, ID, RT[]> {
+> extends FormDropDownBase<T, ID, T[]> {
   static element_name() {
     return "dropdownmulti";
   }
@@ -46,7 +46,7 @@ class FormDropdownMulti<
     this._text.append(this.#default);
   }
 
-  set(options: FormDropDownMultiOptions<RT>): this {
+  set(options: FormDropDownMultiOptions<T>): this {
     super.set(options);
     this.set_input(DROPDOWN_MULTI.default, options.default, (text) => {
       this.#default.nodeValue = text.ok ? text.value : text.error.nice;
@@ -78,7 +78,7 @@ class FormDropdownMulti<
     );
   }
 
-  protected check_value(val: RT[]): PromiseLike<ResultNice<RT[]>> {
+  protected check_value(val: T[]): PromiseLike<ResultNice<T[]>> {
     const max = this.#max.value;
     if (max && val.length > max)
       return sync_resolve(
@@ -98,7 +98,7 @@ class FormDropdownMulti<
     return super.check_value(val);
   }
 
-  protected new_value(value: RT[]): void {
+  protected new_value(value: T[]): void {
     //A state can give the values in another order, or one twice
     const selected = new Set<number>();
     for (const val of value) {
@@ -127,14 +127,14 @@ export type { FormDropdownMulti };
 /**Creates a multi dropdown, selecting several of the selections in little space
  * The value is the selected ones, in the order of the selections*/
 export function form_dropdown_multi<
-  RT,
+  T,
   ID extends string | undefined = undefined,
 >(
-  options: FormDropDownMultiCreateOptions<RT, ID> = {},
-): FormDropdownMulti<RT, ID> {
+  options: FormDropDownMultiCreateOptions<T, ID> = {},
+): FormDropdownMulti<T, ID> {
   //create can not carry the value type of a generic class, the options are checked by this function
   return FormDropdownMulti.create(options as never) as FormDropdownMulti<
-    RT,
+    T,
     ID
   >;
 }

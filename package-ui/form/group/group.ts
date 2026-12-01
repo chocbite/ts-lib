@@ -43,19 +43,19 @@ export type GroupValueOf<Elements extends any[]> = Prettify<
 /**True when A and B are the same type*/
 type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : false) : false;
 
-/**Elements that give the group the value RT, with the same ids and value types as it was created with
+/**Elements that give the group the value T, with the same ids and value types as it was created with
  * Others are an error, as the value of the group is decided at creation*/
-export type GroupElementsFor<Elements extends any[], RT extends object> =
-  Same<GroupValueOf<Elements>, RT> extends true
+export type GroupElementsFor<Elements extends any[], T extends object> =
+  Same<GroupValueOf<Elements>, T> extends true
     ? unknown
     : {
         "the elements need the ids and value types the group was created with": never;
       };
 
-/**The value elements of a group with the value RT by id, typed by their value,
+/**The value elements of a group with the value T by id, typed by their value,
  * as an element can be replaced by another with the same id and value type*/
-export type GroupValueElements<RT extends object> = {
-  [K in keyof RT & string]: FormValueWrite<RT[K], K>;
+export type GroupValueElements<T extends object> = {
+  [K in keyof T & string]: FormValueWrite<T[K], K>;
 };
 
 /**Inputs of the group*/
@@ -63,7 +63,7 @@ const GROUP = {
   /**Elements, loosely typed, the options check them against the value of the group*/
   elements: input_key<StateOrVal<FormElement[]>>(),
 };
-/**Options of a group with values RT
+/**Options of a group with values T
  * The value of a group is the values of its elements by id, a value given to the group is given to each element as its own*/
 export type FormGroupOptions<T extends object> = FormGroupBaseOptions<
   Partial<T>
@@ -90,11 +90,11 @@ export type FormGroupCreateOptions<
 
 /**Group of form elements, laying them out in columns or rows, its value is the values of the elements by id*/
 class FormGroup<
-  RT extends object = object,
+  T extends object = object,
   ID extends string | undefined = string | undefined,
-  //The elements it was created with, kept for code naming the type, the value elements are typed by RT
+  //The elements it was created with, kept for code naming the type, the value elements are typed by T
   _Elements extends FormElement[] = FormElement[],
-> extends FormGroupBase<Partial<RT>, ID> {
+> extends FormGroupBase<Partial<T>, ID> {
   static element_name() {
     return "group";
   }
@@ -104,7 +104,7 @@ class FormGroup<
 
   protected _value_elements: Map<string, FormValueWrite<any, any>> = new Map();
 
-  set<L extends FormElement[]>(options: FormGroupSetOptions<RT, L>): this {
+  set<L extends FormElement[]>(options: FormGroupSetOptions<T, L>): this {
     //Before the value, so a value given with the elements is given to them
     this.set_input(GROUP.elements, options.elements, (elements) => {
       if (elements.ok) this.#apply_elements(elements.value);
@@ -136,15 +136,15 @@ class FormGroup<
   }
 
   /**Returns form elements indexed by their form IDs*/
-  get value_elements(): GroupValueElements<RT> {
+  get value_elements(): GroupValueElements<T> {
     return Object.fromEntries(
       this._value_elements,
-    ) as unknown as GroupValueElements<RT>;
+    ) as unknown as GroupValueElements<T>;
   }
 
   /**Returns value of the group, returning err if any component has no value*/
-  get get_value(): ResultNice<RT> {
-    const result: RT = {} as RT;
+  get get_value(): ResultNice<T> {
+    const result: T = {} as T;
     const failed: string[] = [];
     const errors: NiceError[] = [];
     for (const [key, comp] of this._value_elements) {
@@ -152,7 +152,7 @@ class FormGroup<
       if (val.err) {
         failed.push(key);
         errors.push(val.error);
-      } else result[key as keyof RT] = val.value as RT[keyof RT];
+      } else result[key as keyof T] = val.value as T[keyof T];
     }
     //One error naming every element without a value, with the error of each inside
     if (failed.length)
@@ -161,16 +161,16 @@ class FormGroup<
   }
 
   /**Returns partial value of the group, containing all values of components that have values*/
-  get value_partial(): ResultOk<Partial<RT>> {
+  get value_partial(): ResultOk<Partial<T>> {
     return ok(this.#partial());
   }
 
-  #partial(): Partial<RT> {
-    const result: Partial<RT> = {};
+  #partial(): Partial<T> {
+    const result: Partial<T> = {};
     for (const [key, comp] of this._value_elements) {
       const val = comp.get_value;
       if (val.err) continue;
-      result[key as keyof RT] = val.value as RT[keyof RT];
+      result[key as keyof T] = val.value as T[keyof T];
     }
     return result;
   }
@@ -182,20 +182,20 @@ class FormGroup<
   }
 
   /**Returns partial value of the group, only containing values of components where value has changed*/
-  get value_changed(): ResultOk<Partial<RT>> {
-    const result: Partial<RT> = {};
+  get value_changed(): ResultOk<Partial<T>> {
+    const result: Partial<T> = {};
     for (const [key, comp] of this._value_elements) {
       const val = comp.get_value;
       if (val.err) continue;
-      if (comp.changed) result[key as keyof RT] = val.value as RT[keyof RT];
+      if (comp.changed) result[key as keyof T] = val.value as T[keyof T];
     }
     return ok(result);
   }
 
   /**Gives each element its value from the value of the group, as an initial value*/
-  protected new_value(val: Partial<RT>): void {
+  protected new_value(val: Partial<T>): void {
     for (const key in val)
-      this._value_elements.get(key)?.set({ value: val[key as keyof RT] });
+      this._value_elements.get(key)?.set({ value: val[key as keyof T] });
   }
 
   protected clear_value(): void {

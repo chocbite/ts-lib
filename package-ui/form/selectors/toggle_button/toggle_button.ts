@@ -13,9 +13,9 @@ export interface FormToggleButtonSelection {
 
 /**Toggle buttons, displays all options in a multi toggler*/
 class FormToggleButton<
-  RT,
+  T,
   ID extends string | undefined = string | undefined,
-> extends FormSelectorBase<RT, ID> {
+> extends FormSelectorBase<T, ID> {
   /**Returns the name used to define the element*/
   static element_name() {
     return "togglebutton";
@@ -24,8 +24,8 @@ class FormToggleButton<
     return "form";
   }
 
-  #map: Map<RT, FormToggleButtonSelection> = new Map();
-  #values: RT[] = [];
+  #map: Map<T, FormToggleButtonSelection> = new Map();
+  #values: T[] = [];
   #selected: number = -1;
 
   focus(options?: FocusOptions): void {
@@ -33,7 +33,7 @@ class FormToggleButton<
   }
 
   protected apply_selections(
-    selections: FormSelectorOption<RT>[] | undefined,
+    selections: FormSelectorOption<T>[] | undefined,
   ): void {
     if (this.#map.size > 0) {
       this.#map.clear();
@@ -49,7 +49,7 @@ class FormToggleButton<
     if (this.buffer !== undefined) this.new_value(this.buffer);
   }
 
-  #add_selection(selection: FormSelectorOption<RT>) {
+  #add_selection(selection: FormSelectorOption<T>) {
     const top = this.appendChild(document.createElement("div"));
     top.tabIndex = 0;
     const bot = this.appendChild(document.createElement("div"));
@@ -86,7 +86,7 @@ class FormToggleButton<
     if (y !== this.#selected) this.set_value_check(this.#values[y]);
   }
 
-  protected new_value(value: RT): void {
+  protected new_value(value: T): void {
     const prev = this.#map.get(this.#values[this.#selected]);
     if (prev) {
       prev.top.classList.remove("selected");
@@ -119,9 +119,9 @@ export type { FormToggleButton };
 
 /**Creates toggle buttons, one button per selection, the selected one is the value*/
 export function form_toggle_button<
-  RT,
+  T,
   ID extends string | undefined = undefined,
->(options: FormSelectorCreateOptions<RT, ID> = {}): FormToggleButton<RT, ID> {
+>(options: FormSelectorCreateOptions<T, ID> = {}): FormToggleButton<T, ID> {
   //create can not carry the value type of a generic class, the options are checked by this function
-  return FormToggleButton.create(options as never) as FormToggleButton<RT, ID>;
+  return FormToggleButton.create(options as never) as FormToggleButton<T, ID>;
 }

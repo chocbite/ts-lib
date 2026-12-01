@@ -236,11 +236,11 @@ export interface StateObjectRelated extends StateRelatedBase {
 export interface StateObjectHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateObjectHelper<
-  RT extends Record<PropertyKey, any>,
-> extends StateHelper<SR<RT>, RT, OptionSome<StateObjectRelated>> {}
+  T extends Record<PropertyKey, any>,
+> extends StateHelper<SR<T>, T, OptionSome<StateObjectRelated>> {}
 
-export class StateObjectHelperBase<RT extends Record<PropertyKey, any>>
-  extends StateHelperBase<SR<RT>, RT, OptionSome<StateObjectRelated>>
+export class StateObjectHelperBase<T extends Record<PropertyKey, any>>
+  extends StateHelperBase<SR<T>, T, OptionSome<StateObjectRelated>>
   implements StateObjectRelated
 {
   get [STATE_OBJECT_RELATED_KEY](): true {
@@ -250,11 +250,11 @@ export class StateObjectHelperBase<RT extends Record<PropertyKey, any>>
     return true;
   }
 
-  limit(value: RT): PromiseLike<SR<RT>> {
+  limit(value: T): PromiseLike<SR<T>> {
     return sync_resolve(ok(value));
   }
 
-  check(value: RT): PromiseLike<SR<RT>> {
+  check(value: T): PromiseLike<SR<T>> {
     return sync_resolve(ok(value));
   }
 

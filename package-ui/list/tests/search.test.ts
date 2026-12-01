@@ -130,7 +130,7 @@ const user_columns = () => ({
 function users(
   rows: User[] | State<User[]>,
   options: SearchOptions & {
-    selected?: StateROSW<number[], any, number[]>;
+    selected?: StateROSW<number[], any>;
     /**Search answer of every row, without it the rows match by their values */
     answer?: (u: User, query: ListSearchQuery) => ListSearchResult<UserValues>;
     /**Search delay, 0 searches right away */

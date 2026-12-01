@@ -58,19 +58,19 @@ export abstract class FormElement extends Base {
 
 /**Inputs of form value elements, loosely typed as the elements are generic in their value*/
 const FORM_VALUE = {
-  value: input_key<StateOrValREA<any, Option<{}>, any>>(),
+  value: input_key<StateOrValREA<any, Option<{}>>>(),
   description: input_key<StateOrVal<string>>(),
 };
 
 /**Options of form value elements on the element pattern*/
-export interface FormValueOptions<RT> extends BaseOptions {
+export interface FormValueOptions<T> extends BaseOptions {
   /**Value the element shows and the user changes
    * An initial value is the value the element starts with, the element keeps the user's changes itself,
    * a writable state is written when the user changes the value,
    * a read only state is only shown, a change by the user is refused with a warning
    * Not given, the element starts without a value and keeps it itself
    * An error of the state shows as a fault of the element, and makes get_value an error while it lasts*/
-  value?: StateOrValREA<RT, Option<{}>, unknown>;
+  value?: StateOrValREA<T, Option<{}>>;
   /**Longer description of what the element does, shown as a tooltip*/
   description?: StateOrVal<string>;
 }
@@ -83,7 +83,7 @@ export interface FormValueCreateOptions<ID extends string | undefined> {
 
 /**Shared class for all components with values*/
 export abstract class FormValue<
-  RT,
+  T,
   ID extends string | undefined,
 > extends FormElement {
   static element_name() {
@@ -107,7 +107,7 @@ export abstract class FormValue<
     if (options.id !== undefined) this.#form_id = options.id;
   }
 
-  set(options: FormValueOptions<RT>): this {
+  set(options: FormValueOptions<T>): this {
     super.set(options);
     this.set_input(FORM_VALUE.description, options.description, (text) =>
       this.#describe(text.ok ? text.value : ""),
@@ -121,7 +121,7 @@ export abstract class FormValue<
     this.set_input(FORM_VALUE.value, value, (result) => {
       //The key is loosely typed, the value can be an error
       //The error itself is shown by the fault icon of Base
-      const val = result as ResultNice<RT>;
+      const val = result as ResultNice<T>;
       this.#value_error = val.err ? val.error : undefined;
       if (val.ok) this.show_value(val.value);
     });
@@ -133,24 +133,24 @@ export abstract class FormValue<
     else this.removeAttribute("title");
   }
 
-  #buffer?: RT;
+  #buffer?: T;
   /**The value the element has, undefined while it has none, the element then has the no-value attribute,
    * so its stylesheet can show that it has no value, like for several things with different values*/
-  protected get _buffer(): RT | undefined {
+  protected get _buffer(): T | undefined {
     return this.#buffer;
   }
-  protected set _buffer(value: RT | undefined) {
+  protected set _buffer(value: T | undefined) {
     this.#buffer = value;
     this.toggleAttribute("no-value", value === undefined);
   }
-  get buffer(): RT | undefined {
+  get buffer(): T | undefined {
     return this._buffer;
   }
 
   /**The state the value comes from, undefined for an initial value or a value the element keeps itself*/
-  protected get _state(): State<RT, Option<{}>, RT> | undefined {
+  protected get _state(): State<T, Option<{}>> | undefined {
     return this.input_state(FORM_VALUE.value) as
-      State<RT, Option<{}>, RT> | undefined;
+      State<T, Option<{}>> | undefined;
   }
 
 
@@ -159,7 +159,7 @@ export abstract class FormValue<
   protected _stale: boolean = false;
 
   /**Shows the value and keeps it, without writing it anywhere, the value input uses it*/
-  protected show_value(val: RT): void {
+  protected show_value(val: T): void {
     if (!this._stale && this._buffer !== undefined && this._buffer === val)
       return;
     this._stale = false;
@@ -168,7 +168,7 @@ export abstract class FormValue<
   }
 
   /**Returns the value of the element, from wherever it comes, an error while the value is in error or there is none yet*/
-  get get_value(): ResultNice<RT> {
+  get get_value(): ResultNice<T> {
     //The whole error of the state, with its details for whoever has to fix it
     if (this.#value_error) return err(this.#value_error);
     return typeof this._buffer === "undefined"
@@ -187,7 +187,7 @@ export abstract class FormValue<
   }
 
   /**Called when value is set by value setter or state*/
-  protected abstract new_value(val: RT): void;
+  protected abstract new_value(val: T): void;
 
   /**Clears form element graphically*/
   protected abstract clear_value(): void;
@@ -198,10 +198,10 @@ export abstract class FormValue<
 
   /**Follows a related state of the value state, like its maximum length, under a key of the element
    * apply gets undefined when the value state has none, or it is in error*/
-  protected follow_related<T>(
-    key: InputKey<StateOrVal<T | null>>,
-    related: State<T> | undefined,
-    apply: (value: T | undefined) => void,
+  protected follow_related<V>(
+    key: InputKey<StateOrVal<V | null>>,
+    related: State<V> | undefined,
+    apply: (value: V | undefined) => void,
   ): void {
     this.set_input(key, related ?? null, (value) =>
       apply(value.ok && value.value !== null ? value.value : undefined),
@@ -247,16 +247,16 @@ const FORM_VALUE_WRITE = {
 };
 
 /**Options of form elements the user changes, on the element pattern*/
-export interface FormValueWriteOptions<RT> extends FormValueOptions<RT> {
+export interface FormValueWriteOptions<T> extends FormValueOptions<T> {
   /**Called with every value the user changes the element to, after it is accepted*/
-  change?: (val: RT) => void;
+  change?: (val: T) => void;
 }
 
 /**Shared class for all components with values*/
 export abstract class FormValueWrite<
-  RT,
+  T,
   ID extends string | undefined,
-> extends FormValue<RT, ID> {
+> extends FormValue<T, ID> {
   static element_name() {
     return "@abstract@";
   }
@@ -266,14 +266,14 @@ export abstract class FormValueWrite<
   /**Cancels hiding the warning*/
   #warn_timeout?: () => void;
   #changed: boolean = false;
-  #change?: (val: RT) => void;
+  #change?: (val: T) => void;
 
   constructor() {
     super();
     this.warn_input.name = "val";
   }
 
-  set(options: FormValueWriteOptions<RT>): this {
+  set(options: FormValueWriteOptions<T>): this {
     super.set(options);
     this.set_input(FORM_VALUE_WRITE.change, options.change, (change) => {
       this.#change = change.value;
@@ -291,7 +291,7 @@ export abstract class FormValueWrite<
   }
 
   /**While the user edits the element, a new value is only kept, so the edit is not overwritten*/
-  protected show_value(val: RT): void {
+  protected show_value(val: T): void {
     if (!this.selected) super.show_value(val);
     else this._buffer = val;
   }
@@ -310,15 +310,16 @@ export abstract class FormValueWrite<
   }
 
   /**Function to limit value entered */
-  protected limit_value(val: RT): PromiseLike<ResultNice<RT>> {
+  protected limit_value(val: T): PromiseLike<ResultNice<T>> {
     if (this._state) {
-      if (this._state.writable) return this._state.limit(val);
+      //A value is limited to a value, the write instructions of arrays and objects are not limited here
+      if (this._state.writable) return this._state.limit(val) as PromiseLike<ResultNice<T>>;
       else return sync_resolve(read_only());
     } else return sync_resolve(ok(val));
   }
 
   /**Function to check value, a state checks the value itself when it is written, so it is not checked here*/
-  protected check_value(val: RT): PromiseLike<ResultNice<RT>> {
+  protected check_value(val: T): PromiseLike<ResultNice<T>> {
     if (this._state && !this._state.writable) return sync_resolve(read_only());
     return sync_resolve(ok(val));
   }
@@ -331,7 +332,7 @@ export abstract class FormValueWrite<
   }
 
   /**Limits the value and sets it, a rejected value is reverted and warned about*/
-  protected async set_value_limit(val: RT): Promise<ResultNice<RT>> {
+  protected async set_value_limit(val: T): Promise<ResultNice<T>> {
     const limited = await this.limit_value(val);
     if (limited.err) {
       this.revert_value();
@@ -342,7 +343,7 @@ export abstract class FormValueWrite<
   }
 
   /**Checks the value and sets it, a rejected value is reverted and warned about*/
-  protected async set_value_check(val: RT): Promise<ResultNice<RT>> {
+  protected async set_value_check(val: T): Promise<ResultNice<T>> {
     const checked = await this.check_value(val);
     if (checked.err) {
       this.revert_value();
@@ -354,7 +355,7 @@ export abstract class FormValueWrite<
 
   /**Shows the value and writes it to the state, a value the state rejects is reverted and warned about.
    * The change listener is only called with accepted values*/
-  async #set_value(val: RT): Promise<ResultNice<RT>> {
+  async #set_value(val: T): Promise<ResultNice<T>> {
     //Shown even when unchanged, the shown text can differ, like a typed value rounding to the current value
     this.new_value(val);
     if (this._buffer === val) return ok(val);
@@ -379,7 +380,7 @@ export abstract class FormValueWrite<
   }
 
   /**Calls the change listener with a value the user changed, and lets a parent group know*/
-  protected call_change(val: RT): void {
+  protected call_change(val: T): void {
     if (this.#change)
       try {
         this.#change(val);
