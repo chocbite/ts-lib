@@ -91,6 +91,20 @@ Packages are published from `dist/ts-lib` and `dist/ts-lib-ui` in the repo root,
 
 Work is done on a branch, not on `main`. At the start of a task that changes files, check the branch, and if it is `main`, warn the user before making changes and offer to create a branch for the work.
 
+### Command phrases
+
+When the user writes one of these, do the steps without asking first. Stop and report when a step fails, or would need a force push of `dev` or `main`. `<branch>` is the current work branch. `a` commits are commits whose whole message is `a`, the user's work in progress.
+
+- **`git sync`** (pull from dev): `git fetch origin`, then rebase `<branch>` onto `origin/dev` with `--autostash`, so uncommitted changes are kept. Commits whose changes are already on dev are dropped by the rebase. On a conflict, stop and report it.
+- **`git squash`** (pull from dev, squash a commits and push origin): `git sync`, then squash the `a` commits into one commit. Its message follows the log: a subject `Module: what changed; …`, a body of `-` lines, and the attribution line. Check that the squash changed no files, then push `<branch>` to origin, with `--force-with-lease` when commits already pushed were rewritten.
+- **`git dev`** (push to dev and push origin): `git squash`, then fast forward `dev` to `<branch>` and push `dev`, never forced. Stay on `<branch>`.
+- **`git release`** (push from dev to main, causing a release): push `origin/dev` to `main`, which releases, see Publishing. Before that:
+  - `main` must fast forward to `dev`;
+  - `npm test` must pass on dev;
+  - the root `package.json` version must not be on npm yet (`npm view @chocbite/ts-lib version`), or else ask which version to bump to and commit the bump on dev first.
+
+  After it, report the version released.
+
 ## Conventions
 
 - Temporary files, like scripts that drive the dev pages with Playwright, go in `tmp/` in the repo root, which git ignores. Scripts there resolve `playwright` from the repo's `node_modules`. Never put them in the repo root or other tracked folders.
