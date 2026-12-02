@@ -1,6 +1,6 @@
 # @chocbite/ts-lib/common
 
-Small general purpose helpers: arrays, async, bits, timing, diffing, deep equality, hashing (SHA-1 and MD5), IP addresses and number formatting.
+Small general purpose helpers: arrays, async, bits, timing, diffing, deep equality, hashing (SHA-1 and MD5), IP addresses, number formatting and type strings.
 
 ```typescript
 import { debounce, any_equals_deep, IPAddress } from "@chocbite/ts-lib/common";
@@ -177,6 +177,35 @@ number_limit_decimals(2.0001, undefined); // "2.0001", no rounding
 ```
 
 It returns a string, rounded with `toFixed`.
+
+## Type strings
+
+A type string names the type of a plain value, the notation of the schemas of the [parse module](../parse/README.md). Each character is a type, a string of several is a union of them:
+
+| Char | Type      |
+| ---- | --------- |
+| `n`  | `number`  |
+| `s`  | `string`  |
+| `b`  | `boolean` |
+| `l`  | `null`    |
+
+The characters come in the order `n s b l`, so `"nl"` is a number or null and `"ln"` is not a type string. A `?` in front also allows `undefined`, a missing value: `"?n"` is a number or undefined.
+
+```typescript
+type_string_matches("nl", null); // true
+type_string_matches("?n", undefined); // true
+type_string_matches("n", "1"); // false
+type_string_text("?nl"); // "number or null", for messages
+```
+
+| Type                   | Description                                                                           |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| `TypeString`           | Every type string without the `?`, `"n"`, `"sl"`, `"nsbl"`.                           |
+| `TypeStringOptional`   | Every type string with the `?` in front, `"?n"`.                                      |
+| `TypeStringValue<S>`   | The type of the values type string `S` allows, `TypeStringValue<"?nl">` is `number \| null \| undefined`. |
+| `TypeStringChars`      | The type of each character.                                                           |
+
+Characters that are not types are ignored by all of them, so the `w` of a writable member of the fetch parser adds nothing: `TypeStringValue<"nw">` is `number`.
 
 ## Misc
 

@@ -9,6 +9,7 @@ export * from "./md5";
 export * from "./ip";
 export * from "./number";
 export * from "./throttle";
+export * from "./type_string";
 
 
 export type Prettify<T> = {

@@ -1,4 +1,10 @@
-import { is_promise_like, type Prettify } from "#common";
+import {
+  is_promise_like,
+  type Prettify,
+  type TypeString,
+  type TypeStringValue,
+  type_string_matches,
+} from "#common";
 import { fetch_text_safe, safe } from "#safe";
 import {
   err,
@@ -22,26 +28,14 @@ import {
 import { fetch_parse_errors } from "./fetch_errors";
 import { make_parser, type CheckDefaults, type Parsed } from "./parse";
 
-type FetchTypeCharOrder = ["n", "s", "b", "l"];
-type OrderedFetchTypeString<Chars extends readonly string[]> =
-  Chars extends readonly [
-    infer First extends string,
-    ...infer Rest extends readonly string[],
-  ]
-    ?
-        | First
-        | `${First}${OrderedFetchTypeString<Rest>}`
-        | OrderedFetchTypeString<Rest>
-    : never;
-type FetchTypeString = OrderedFetchTypeString<FetchTypeCharOrder>;
 type FetchPrimitiveSpec =
-  | FetchTypeString
-  | `?${FetchTypeString}`
-  | `${FetchTypeString}w`
-  | `?${FetchTypeString}w`;
+  | TypeString
+  | `?${TypeString}`
+  | `${TypeString}w`
+  | `?${TypeString}w`;
 /**A member that is only written, the server does not send it.
  * Only with a default, ["?", "nwo", () => 0], its state reads the default until it is written*/
-type FetchWriteOnlySpec = `${FetchTypeString}wo`;
+type FetchWriteOnlySpec = `${TypeString}wo`;
 /**A write only command without parameters, written whole as an empty object*/
 type FetchWriteOnlyCommand = readonly ["wo", Record<string, never>];
 type Parser = (input: unknown) => unknown;
@@ -82,12 +76,12 @@ export type FetchSchema = FetchPrimitiveSpec | FetchSchemaContainer;
  * A write only member is one of these, it can have options after the default*/
 type FetchDefaultedTypeString =
   | {
-      [K in FetchPrimitiveSpec]: readonly ["?", K, () => ResolveString<K>];
+      [K in FetchPrimitiveSpec]: readonly ["?", K, () => TypeStringValue<K>];
     }[FetchPrimitiveSpec]
   | {
       [K in FetchWriteOnlySpec]:
-        | readonly ["?", K, () => ResolveString<K>]
-        | readonly ["?", K, () => ResolveString<K>, FetchWriteOnlyOptions];
+        | readonly ["?", K, () => TypeStringValue<K>]
+        | readonly ["?", K, () => TypeStringValue<K>, FetchWriteOnlyOptions];
     }[FetchWriteOnlySpec];
 
 /**Every spec but a type string, a default of a container or parser is checked by make_fetch_parser, see FetchDefaultErrors*/
@@ -158,14 +152,6 @@ type RemoveWritableEach<S> = S extends string
               ? { readonly [K in keyof S]: RemoveWritable<S[K]> }
               : S;
 
-type CharMap = { n: number; s: string; b: boolean; l: null };
-type ResolveString<S extends string> = S extends `?${infer Rest}`
-  ? ResolveString<Rest> | undefined
-  : S extends `${infer First}${infer Rest}`
-    ? First extends keyof CharMap
-      ? CharMap[First] | ResolveString<Rest>
-      : never
-    : never;
 type Repeat<
   T,
   N extends number,
@@ -173,7 +159,7 @@ type Repeat<
 > = Acc["length"] extends N ? Acc : Repeat<T, N, [...Acc, T]>;
 type ResolveSchema<S> = IsWholeSchema<S> extends true ? unknown : ResolveSchemaEach<S>;
 type ResolveSchemaEach<S> = S extends string
-  ? ResolveString<RemoveWritable<S> & string>
+  ? TypeStringValue<RemoveWritable<S> & string>
   : S extends Parser
     ? Parsed<S>
     : S extends readonly ["?", infer Item, () => unknown]
@@ -200,8 +186,8 @@ type OptionalKeys<S> = {
 }[keyof S];
 
 /**Value type of a write only member, ["?", "nwo", () => 0], never for any other spec*/
-type WriteOnlyType<S> = S extends `${infer Type extends FetchTypeString}wo`
-  ? ResolveString<Type>
+type WriteOnlyType<S> = S extends `${infer Type extends TypeString}wo`
+  ? TypeStringValue<Type>
   : S extends readonly ["?", infer Item, ...unknown[]]
     ? WriteOnlyType<Item>
     : never;
@@ -726,14 +712,7 @@ function check_write_only_default(
   value: unknown,
   type_chars: string,
 ): void {
-  const fits = [...type_chars].some(
-    (char) =>
-      (char === "n" && typeof value === "number") ||
-      (char === "s" && typeof value === "string") ||
-      (char === "b" && typeof value === "boolean") ||
-      (char === "l" && value === null),
-  );
-  if (!fits)
+  if (!type_string_matches(type_chars, value))
     throw new Error(
       `The default of the write only member at ${path.map(part_text).join(".")} gives ${JSON.stringify(value)}, which is not of the type "${type_chars}"`,
     );

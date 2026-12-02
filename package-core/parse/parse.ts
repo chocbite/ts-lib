@@ -1,36 +1,16 @@
-import type { Prettify } from "#common";
+import {
+  type Prettify,
+  type TypeString,
+  type TypeStringOptional,
+  type TypeStringValue,
+  type_string_matches,
+  type_string_text,
+} from "#common";
 import type { Result, ResultErr, ResultOk } from "#result";
 import { err, ok, result as results } from "#result";
 
-type CharMap = {
-  n: number;
-  s: string;
-  b: boolean;
-  l: null;
-};
-
-type TypeCharOrder = ["n", "s", "b", "l"];
-
-type OrderedTypeString<Chars extends readonly string[]> =
-  Chars extends readonly [
-    infer First extends string,
-    ...infer Rest extends readonly string[],
-  ]
-    ? First | `${First}${OrderedTypeString<Rest>}` | OrderedTypeString<Rest>
-    : never;
-
-type TypeString = OrderedTypeString<TypeCharOrder>;
-type OptionalTypeString = `?${TypeString}`;
-type PrimitiveSpec = TypeString | OptionalTypeString;
+type PrimitiveSpec = TypeString | TypeStringOptional;
 type Parser = (input: unknown) => unknown;
-
-type ParseTypeString<S extends string> = S extends `?${infer Rest}`
-  ? ParseTypeString<Rest> | undefined
-  : S extends `${infer C}${infer Rest}`
-    ? C extends keyof CharMap
-      ? CharMap[C] | ParseTypeString<Rest>
-      : never
-    : never;
 
 type Repeat<
   T,
@@ -45,11 +25,11 @@ type ResolveStringTuple<
   infer First extends string,
   ...infer Rest extends readonly string[],
 ]
-  ? ResolveStringTuple<Rest, [...Acc, ParseTypeString<First>]>
+  ? ResolveStringTuple<Rest, [...Acc, TypeStringValue<First>]>
   : Acc;
 
 type ResolveSpec<T> = T extends string
-  ? ParseTypeString<T>
+  ? TypeStringValue<T>
   : T extends Parser
     ? Parsed<T>
     : T extends readonly ["?", infer Sub, () => unknown]
@@ -106,7 +86,7 @@ type SchemaQNSBL = PrimitiveSpec | SchemaContainer;
 
 /**An optional type string with a default, the default gives the type of the type string, one entry per type string*/
 type DefaultedTypeString = {
-  [K in PrimitiveSpec]: readonly ["?", K, () => ParseTypeString<K>];
+  [K in PrimitiveSpec]: readonly ["?", K, () => TypeStringValue<K>];
 }[PrimitiveSpec];
 
 /**Every spec but a type string, a default of a container or parser is checked by make_parser, see DefaultErrors*/
@@ -168,13 +148,6 @@ export type Parsed<F extends (...args: any[]) => unknown> = ParsedReturn<
 
 type Transform = { transformed: unknown };
 
-const char_display: Record<string, string> = {
-  n: "number",
-  s: "string",
-  b: "boolean",
-  l: "null",
-};
-
 /**Validates a value against a spec.
  * The value is never changed, when a default or transform applies the changed containers are copied and returned as transformed,
  * so a union branch that fails leaves nothing behind.
@@ -196,22 +169,8 @@ function validate(
   }
 
   if (typeof spec === "string") {
-    let type_spec: string = spec;
-    if (type_spec.startsWith("?")) {
-      if (value === undefined) return null;
-      type_spec = type_spec.slice(1);
-    }
-    for (const char of type_spec) {
-      if (char === "n" && typeof value === "number") return null;
-      if (char === "s" && typeof value === "string") return null;
-      if (char === "b" && typeof value === "boolean") return null;
-      if (char === "l" && value === null) return null;
-    }
-    const expected = [...type_spec]
-      .map((c) => char_display[c])
-      .filter(Boolean)
-      .join(" or ");
-    return `Failed to parse due to member ${path} being wrong type (expected ${expected})`;
+    if (type_string_matches(spec, value)) return null;
+    return `Failed to parse due to member ${path} being wrong type (expected ${type_string_text(spec)})`;
   }
 
   if (Array.isArray(spec)) {

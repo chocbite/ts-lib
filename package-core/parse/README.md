@@ -52,7 +52,7 @@ parse_settings(null).unwrap(); // { volume: 50 }
 
 ### Primitives
 
-A string of type characters, joined for unions. The characters must be in the order `n s b l`.
+A string of type characters, joined for unions, a [type string](../common/README.md#type-strings) of the common module. The characters must be in the order `n s b l`.
 
 | Char | Type      |
 | ---- | --------- |
