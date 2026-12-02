@@ -114,8 +114,8 @@ export abstract class FormValue<
     const value = options.value;
     if (value === undefined) return this;
     const from_state = state.is.state_of(value);
-    //The related states of the helper first, so the first value is shown with them, like decimals
-    this.state_related((from_state ? value.helper : undefined) ?? {});
+    //The helper first, so the first value is shown with its settings, like decimals
+    this.state_helper((from_state ? value.helper : undefined) ?? {});
     this.set_input(FORM_VALUE.value, value, (result) => {
       //The key is loosely typed, the value can be an error
       //The error itself is shown by the fault icon of Base
@@ -190,44 +190,44 @@ export abstract class FormValue<
   /**Clears form element graphically*/
   protected abstract clear_value(): void;
 
-  /**Called when the value input changes, with the related states of the value state, like limits, {} for an initial value
-   * Elements follow the ones they use with follow_related*/
-  protected abstract state_related(related: {}): void;
+  /**Called when the value input changes, with the helper of the value state, like the one of a number with its limits,
+   * {} for an initial value or a state without a helper. Elements that use it follow its states with follow_helper*/
+  protected state_helper(_helper: {}): void {}
 
-  /**Follows a related state of the value state, like its maximum length, under a key of the element
-   * apply gets undefined when the value state has none, or it is in error*/
-  protected follow_related<V>(
+  /**Follows a state of the helper of the value state, like its maximum length, under a key of the element
+   * apply gets undefined when the helper has none, or it is in error*/
+  protected follow_helper<V>(
     key: InputKey<StateOrVal<V | null>>,
-    related: State<V> | undefined,
+    from_helper: State<V> | undefined,
     apply: (value: V | undefined) => void,
   ): void {
-    this.set_input(key, related ?? null, (value) =>
+    this.set_input(key, from_helper ?? null, (value) =>
       apply(value.ok && value.value !== null ? value.value : undefined),
     );
   }
 }
 
-/**A setting of an element given as an input, or else taken from a related state of the value, like a maximum length
+/**A setting of an element given as an input, or else taken from the helper of the value state, like a maximum length
  * The input wins while it is given and ok, apply gets the setting that counts every time either changes*/
 export class FormSetting<T> {
   #input?: T;
-  #related?: T;
+  #helper?: T;
   #apply: (value: T | undefined) => void;
   constructor(apply: (value: T | undefined) => void) {
     this.#apply = apply;
   }
   /**The setting that counts now*/
   get value(): T | undefined {
-    return this.#input ?? this.#related;
+    return this.#input ?? this.#helper;
   }
   /**Sets the value of the input, undefined when it is in error*/
   input(value: T | undefined): void {
     this.#input = value;
     this.#apply(this.value);
   }
-  /**Sets the related value, undefined when the value state has none*/
-  related(value: T | undefined): void {
-    this.#related = value;
+  /**Sets the value from the helper of the value state, undefined when it has none*/
+  helper(value: T | undefined): void {
+    this.#helper = value;
     this.#apply(this.value);
   }
 }

@@ -14,17 +14,9 @@ import {
   sync_get,
   StateHelperBase,
   StateHelperBaseOptions,
-  StateRelatedBase,
 } from "./helpers";
 
-export const STATE_STRING_RELATED_KEY = Symbol("state_string_related");
 export const STATE_STRING_HELPER_KEY = Symbol("state_string_helper");
-
-export interface StateStringRelated extends StateRelatedBase {
-  readonly [STATE_STRING_RELATED_KEY]: true;
-  max_length?: State<number>;
-  max_length_bytes?: State<number>;
-}
 
 export interface StateStringHelperOptions extends StateHelperBaseOptions {
   /**max length for string */
@@ -34,8 +26,11 @@ export interface StateStringHelperOptions extends StateHelperBaseOptions {
 }
 
 export interface StateStringHelper
-  extends StateHelperBase<SR<string>, string>,
-    StateStringRelated {}
+  extends StateHelperBase<SR<string>, string> {
+  readonly [STATE_STRING_HELPER_KEY]: true;
+  readonly max_length?: State<number>;
+  readonly max_length_bytes?: State<number>;
+}
 
 /**Options of a string helper that checks synchronously, every state it checks with is sync*/
 export interface StateStringHelperSyncOptions extends StateStringHelperOptions {
@@ -94,11 +89,8 @@ function string_check(
 
 export class StateStringHelperBase
   extends StateHelperBase<SR<string>, string>
-  implements StateStringRelated
+  implements StateStringHelper
 {
-  get [STATE_STRING_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_STRING_HELPER_KEY](): true {
     return true;
   }
@@ -179,23 +171,14 @@ export const COLLECTS_STRING = {
 };
 
 export const STRING = {
-  /**String related state collectors */
+  /**Collected states of string states */
   collects: COLLECTS_STRING,
-  /**String related state collectors */
+  /**Collected states of string states */
   c: COLLECTS_STRING,
-  /**Unique key to check if object is a string related */
-  RELATED_KEY: STATE_STRING_RELATED_KEY,
-  /**Returns true if object is a string related */
-  is_related(r: any): r is StateStringRelated {
-    return Boolean(
-      r &&
-      (r as { [STATE_STRING_RELATED_KEY]: boolean })[STATE_STRING_RELATED_KEY],
-    );
-  },
   /**Unique key to check if object is a string helper */
   HELPER_KEY: STATE_STRING_HELPER_KEY,
   /**Returns true if object is a string helper */
-  is_helper(h: any): h is StateStringHelperBase {
+  is_helper(h: any): h is StateStringHelper {
     return Boolean(
       h &&
       (h as { [STATE_STRING_HELPER_KEY]: boolean })[STATE_STRING_HELPER_KEY],

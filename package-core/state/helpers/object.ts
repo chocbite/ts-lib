@@ -10,7 +10,6 @@ import {
   StateHelperBase,
   StateHelperBaseOptions,
   StateInit,
-  StateRelatedBase,
 } from "./helpers";
 
 //##################################################################################################################################################
@@ -224,27 +223,20 @@ function write_apply<T>(
 //     |  __  |  __| | |    |  ___/|  __| |  _  /
 //     | |  | | |____| |____| |    | |____| | \ \
 //     |_|  |_|______|______|_|    |______|_|  \_\
-export const STATE_OBJECT_RELATED_KEY = Symbol("state_object_related");
 export const STATE_OBJECT_HELPER_KEY = Symbol("state_object_helper");
-
-export interface StateObjectRelated extends StateRelatedBase {
-  readonly [STATE_OBJECT_RELATED_KEY]: true;
-}
 
 export interface StateObjectHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateObjectHelper<
   T extends Record<PropertyKey, any>,
-> extends StateHelper<SR<T>, T>,
-    StateObjectRelated {}
+> extends StateHelper<SR<T>, T> {
+  readonly [STATE_OBJECT_HELPER_KEY]: true;
+}
 
 export class StateObjectHelperBase<T extends Record<PropertyKey, any>>
   extends StateHelperBase<SR<T>, T>
-  implements StateObjectRelated
+  implements StateObjectHelper<T>
 {
-  get [STATE_OBJECT_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_OBJECT_HELPER_KEY](): true {
     return true;
   }
@@ -274,19 +266,10 @@ export interface StateObjectMethods<T> {
 //     |______/_/ \_\_|     \____/|_|  \_\ |_| |_____/
 
 export const OBJECT = {
-  /**Unique key to check if object is an object related */
-  RELATED_KEY: STATE_OBJECT_RELATED_KEY,
-  /**Returns true if object is an object related */
-  is_related(r: any): r is StateObjectRelated {
-    return Boolean(
-      r &&
-      (r as { [STATE_OBJECT_RELATED_KEY]: boolean })[STATE_OBJECT_RELATED_KEY],
-    );
-  },
   /**Unique key to check if object is an object helper */
   HELPER_KEY: STATE_OBJECT_HELPER_KEY,
   /**Returns true if object is an object helper */
-  is_helper(h: any): h is StateObjectHelperBase<any> {
+  is_helper(h: any): h is StateObjectHelper<any> {
     return Boolean(
       h &&
       (h as { [STATE_OBJECT_HELPER_KEY]: boolean })[STATE_OBJECT_HELPER_KEY],

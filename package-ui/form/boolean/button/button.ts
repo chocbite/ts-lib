@@ -186,7 +186,6 @@ class FormButton<
     this.new_value(false);
   }
 
-  protected state_related(_related: {}): void {}
 }
 define_element(FormButton);
 

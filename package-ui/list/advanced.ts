@@ -165,7 +165,6 @@ class ListAdvancedCondition extends FormValueWrite<ListFilterItem, undefined> {
     this.#show(undefined, this.#column.get().value || undefined);
   }
 
-  protected state_related() {}
 
   #options(key: string): ListAdvancedColumn | undefined {
     return this.#typed.find((column) => column.key === key);
@@ -501,7 +500,6 @@ class ListAdvancedGroup extends FormValueWrite<ListFilterItem, undefined> {
     this.#items.set_ok([]);
   }
 
-  protected state_related() {}
 
   #make(item: ListFilterItem): Item {
     return list_is_group(item)

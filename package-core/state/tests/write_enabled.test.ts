@@ -133,7 +133,7 @@ describe("Read only view", function () {
     expect(view.in_use()).toBeUndefined();
     expect(values).toEqual([2]);
   });
-  it("Passes related through", function () {
+  it("Passes the helper through", function () {
     const state = st.rosw(st.n.help(ok(5), { min: st.ok(0) }), true);
     expect(state.read_only.helper).toBe(state.helper);
   });

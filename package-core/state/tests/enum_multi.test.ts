@@ -1,6 +1,6 @@
 import { err_nice, ok } from "#result";
 import { describe, expect, expectTypeOf, it } from "vitest";
-import { state as st, type StateEnumMultiRelated } from "..";
+import { state as st, type StateEnumMultiHelper } from "..";
 
 const Color = {
   Red: "red",
@@ -124,24 +124,24 @@ describe("Enum multi helper limit", () => {
   });
 });
 
-describe("Enum multi helper related", () => {
+describe("Enum multi helper of a state", () => {
   it("gives the list, min and max", async () => {
     const state = colors([], { min: 1, max: 2 });
-    const related = state.helper;
-    expect((await related.list.read()).unwrap()).toBe(LIST);
-    expect((await related.min!.read()).unwrap()).toBe(1);
-    expect((await related.max!.read()).unwrap()).toBe(2);
-    expectTypeOf(related).toExtend<StateEnumMultiRelated<typeof LIST>>();
+    const helper = state.helper;
+    expect((await helper.list.read()).unwrap()).toBe(LIST);
+    expect((await helper.min!.read()).unwrap()).toBe(1);
+    expect((await helper.max!.read()).unwrap()).toBe(2);
+    expectTypeOf(helper).toExtend<StateEnumMultiHelper<typeof LIST>>();
   });
 
-  it("is told apart from the related of a single enum", () => {
+  it("is told apart from the helper of a single enum on the state", () => {
     const multi = colors([]).helper;
     const single = st
       .rosw(st.e.help(ok<Color>(Color.Red), { list: st.ok(LIST) }), true)
       .helper;
-    expect(st.e.is_multi_related(multi)).toBe(true);
-    expect(st.e.is_related(multi)).toBe(false);
-    expect(st.e.is_multi_related(single)).toBe(false);
+    expect(st.e.is_multi_helper(multi)).toBe(true);
+    expect(st.e.is_helper(multi)).toBe(false);
+    expect(st.e.is_multi_helper(single)).toBe(false);
   });
 
   it("is told apart as a helper", () => {

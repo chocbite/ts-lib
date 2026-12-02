@@ -132,8 +132,8 @@ describe("Object Helper", async () => {
       st.o.help(ok<Record<string, number>>({ a: 1, b: 2 })),
       true,
     );
-    const related = s.helper;
-    expect(related).toBeDefined();
+    const helper = s.helper;
+    expect(helper).toBeDefined();
   });
 
   it("helper tracks changes on add", async () => {
@@ -302,16 +302,6 @@ describe("Object Read / Apply", async () => {
 
   it("is_read returns false for plain object", async () => {
     expect(st.o.is_read({ a: 1 })).to.equal(false);
-  });
-
-  it("is_related returns true for related helper", async () => {
-    const s = st.rosw(st.o.help(ok<Record<string, number>>({ a: 1 })), true);
-    expect(st.o.is_related(s.helper)).to.equal(true);
-  });
-
-  it("is_related returns false for non-related", async () => {
-    expect(st.o.is_related(null)).to.equal(false);
-    expect(st.o.is_related({})).to.equal(false);
   });
 
   it("is_helper returns true for helper", async () => {

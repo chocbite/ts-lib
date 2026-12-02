@@ -957,7 +957,7 @@ export function rosw<
 
 /**Creates a sync state from an initial result.
  * @param init initial result for state.
- * @param helper functions to check and limit the value, and to return related states.*/
+ * @param helper functions to check and limit the value, given as helper of the state.*/
 export function res<
   T,
   HEL extends Helper<SR<T>, SWT<T>> | undefined = undefined,
@@ -971,7 +971,7 @@ export function res<
 
 /**Creates a writable sync state from an initial result.
  * @param init initial result for state.
- * @param helper functions to check and limit the value, and to return related states.*/
+ * @param helper functions to check and limit the value, given as helper of the state.*/
 export function resw<
   T,
   HEL extends Helper<SR<T>, SWT<T>> | undefined = undefined,
@@ -1054,7 +1054,7 @@ export function roaw<
 
 /**Creates a sync state from an initial result.
  * @param init initial result for state.
- * @param helper functions to check and limit the value, and to return related states.*/
+ * @param helper functions to check and limit the value, given as helper of the state.*/
 export function rea<
   T,
   HEL extends Helper<SR<T>, SWT<T>> | undefined = undefined,
@@ -1065,7 +1065,7 @@ export function rea<
 
 /**Creates a writable sync state from an initial result.
  * @param init initial result for state.
- * @param helper functions to check and limit the value, and to return related states.*/
+ * @param helper functions to check and limit the value, given as helper of the state.*/
 export function reaw<
   T,
   HEL extends Helper<SR<T>, SWT<T>> | undefined = undefined,

@@ -60,8 +60,8 @@ class FormDropdownMulti<
     return this;
   }
 
-  /**Selections, min and max come from the options*/
-  protected state_related(_related: {}): void {}
+  /**Selections, min and max come from the options, not from the helper of the value state, unlike other selectors*/
+  protected state_helper(_helper: {}): void {}
 
   protected selected_lines(): number[] {
     return this.#selected;

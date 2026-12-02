@@ -6,7 +6,7 @@ import { err_nice, type ResultNice } from "@chocbite/ts-lib/result";
 import {
   state,
   type StateOrVal,
-  type StateStringRelated,
+  type StateStringHelper,
 } from "@chocbite/ts-lib/state";
 import { string_byte_length, string_byte_limit } from "@chocbite/ts-lib/string";
 import {
@@ -31,8 +31,8 @@ const TEXT_MULTILINE = {
    * Every text on the way is written, so it fits where any text can be written*/
   live: input_key<StateOrVal<boolean>>(),
 };
-/**Related limits of the value state, followed while the inputs are not given*/
-const TEXT_MULTILINE_RELATED = {
+/**Limits from the helper of the value state, followed while the inputs are not given*/
+const TEXT_MULTILINE_FROM_HELPER = {
   max_length: input_key<StateOrVal<number | null>>(),
   max_bytes: input_key<StateOrVal<number | null>>(),
 };
@@ -233,16 +233,16 @@ class FormTextMultiline<
     return super.check_value(val);
   }
 
-  protected state_related(related: Partial<StateStringRelated>): void {
-    this.follow_related(
-      TEXT_MULTILINE_RELATED.max_length,
-      related.max_length,
-      (max) => this.#length.related(max),
+  protected state_helper(helper: Partial<StateStringHelper>): void {
+    this.follow_helper(
+      TEXT_MULTILINE_FROM_HELPER.max_length,
+      helper.max_length,
+      (max) => this.#length.helper(max),
     );
-    this.follow_related(
-      TEXT_MULTILINE_RELATED.max_bytes,
-      related.max_length_bytes,
-      (max) => this.#bytes.related(max),
+    this.follow_helper(
+      TEXT_MULTILINE_FROM_HELPER.max_bytes,
+      helper.max_length_bytes,
+      (max) => this.#bytes.helper(max),
     );
   }
 }

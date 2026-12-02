@@ -72,7 +72,7 @@ describe("as_state", () => {
     expectTypeOf(
       st.as_state({} as StateOrVal<number>),
     ).toEqualTypeOf<StateREA<number>>();
-    //Keeps the related type of the state, a local state without helper has none
+    //Keeps the helper type of the state, a local state without helper has none
     expectTypeOf(st.as_state(st.err<number>(new NiceError(TEST_ERROR, "e")))).toEqualTypeOf<
       StateRES<number, undefined>
     >();

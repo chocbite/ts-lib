@@ -64,7 +64,7 @@ Available on every state type:
 | `read()`                 | The current value as a thenable, `await state.read()`. Gives `ResultOk<T>` on ok-only types, `ResultNice<T>` on error-capable types, see [Errors](#errors) and [Reading a state](#reading-a-state). |
 | `sub(fn, immediate?)`    | Subscribe to value changes. Pass `true` to also call `fn` immediately with the current value.                                                                                                       |
 | `unsub(fn)`              | Remove a subscription.                                                                                                                                                                              |
-| `helper`                 | The helper of the state, see [Helpers](#helpers), with its related states, like the min and max of a number. `undefined` without one.
+| `helper`                 | The helper of the state, see [Helpers](#helpers), with the states that go with the value, like the min and max of a number. `undefined` without one.
 | `in_use()`               | Returns the state if it has any subscribers, `undefined` otherwise.                                                                                                                                 |
 | `has(fn)`                | Returns the state if `fn` is a current subscriber.                                                                                                                                                  |
 | `amount()`               | Returns the subscriber count.                                                                                                                                                                       |
@@ -616,9 +616,9 @@ if (result.err && result.error.kind === state.errors.ABOVE_MAX) show_max_hint();
 
 ## Helpers
 
-A local or remote state can have a helper, given when the state is made, like `state.n.help(ok(20), { max })` for a number. The helper checks and limits what is written, and holds the related states of the values, like the limits of a number or the list of an enum. A state gives it as `helper`, `undefined` for a state without one, like a proxy, a collected or a nested state. The state types carry its type as their second type argument, `StateROSW<number, StateNumberHelperSync>`, so `state.helper.max` is typed. Left out, like in `StateROSW<number>`, it is any helper or none, so a state with any helper fits.
+A local or remote state can have a helper, given when the state is made, like `state.n.help(ok(20), { max })` for a number. The helper checks and limits what is written, and holds the states that go with the value, like the limits of a number or the list of an enum. A state gives it as `helper`, `undefined` for a state without one, like a proxy, a collected or a nested state. The state types carry its type as their second type argument, `StateROSW<number, StateNumberHelperSync>`, so `state.helper.max` is typed. Left out, like in `StateROSW<number>`, it is any helper or none, so a state with any helper fits.
 
-`state.n.is_related(state.helper)` and the like tell the kind of a helper when its type is not known.
+`state.n.is_helper(state.helper)` and the like tell the kind of a helper when its type is not known, `state.e.is_multi_helper` for the enum multi helper.
 
 ### Array
 
@@ -763,7 +763,7 @@ await colors.limit([Color.Red, Color.Green, Color.Blue]); // ok([Color.Red, Colo
 
 - **A check** passes when every value is in the list, none is given twice, and the count is within `min` and `max`. The order of the values is free. While the list is an error, a check gives the list's error.
 - **A limit** drops values not in the list or given twice, and keeps the first values up to `max`. It can't add values, so too few stay too few. With nothing to drop it gives the same array.
-- **The helper** has `list`, `min` and `max`. `state.e.is_multi_related` tells it apart from the helper of a single enum, which `state.e.is_related` is for.
+- **The helper** has `list`, `min` and `max`. `state.e.is_multi_helper` tells it apart from the helper of a single enum, which `state.e.is_helper` is for.
 
 When the list, `min` and `max` are sync states, the helper also checks synchronously.
 

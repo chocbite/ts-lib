@@ -209,7 +209,7 @@ const VARIANTS = [
 {
   const sec = section(
     "Limits from the state",
-    "All four are bound to one state with a number helper, min, max, step, decimals and unit come from related states. Change them with the buttons, legends and units should follow, and the elements should respect the new limits",
+    "All four are bound to one state with a number helper, min, max, step, decimals and unit come from the states of the helper. Change them with the buttons, legends and units should follow, and the elements should respect the new limits",
   );
   const min = state.ok_w(0);
   const max = state.ok_w(100);

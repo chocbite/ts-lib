@@ -122,7 +122,6 @@ export abstract class FormGroupBase<
     this.#elements = [...elements];
   }
 
-  protected state_related(_related: {}): void {}
 
   protected on_access(access: AccessTypes): void {
     switch (access) {

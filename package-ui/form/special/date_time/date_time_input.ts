@@ -205,7 +205,6 @@ class FormDateTime<
     this.warn_input.value = "";
   }
 
-  protected state_related(_related: {}): void {}
 }
 define_element(FormDateTime);
 

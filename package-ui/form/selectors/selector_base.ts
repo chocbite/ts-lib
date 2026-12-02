@@ -1,7 +1,7 @@
 import { input_key } from "#base";
 import state, {
   type State,
-  type StateEnumRelated,
+  type StateEnumHelper,
   type StateOrVal,
 } from "@chocbite/ts-lib/state";
 import type { SVGFunc } from "#svg";
@@ -31,8 +31,8 @@ const SELECTOR = {
 /**The list of an enum value state, followed while no selections are given*/
 /**Value of the list state of an enum value state*/
 type EnumList =
-  StateEnumRelated["list"] extends State<infer L, any> ? L : never;
-const SELECTOR_RELATED = {
+  StateEnumHelper["list"] extends State<infer L, any> ? L : never;
+const SELECTOR_FROM_HELPER = {
   list: input_key<StateOrVal<EnumList | null>>(),
 };
 
@@ -71,9 +71,9 @@ export abstract class FormSelectorBase<
     selections: FormSelections<T> | undefined,
   ): void;
 
-  protected state_related(related: Partial<StateEnumRelated>): void {
-    this.follow_related(SELECTOR_RELATED.list, related.list, (list) =>
-      this.#selections.related(
+  protected state_helper(helper: Partial<StateEnumHelper>): void {
+    this.follow_helper(SELECTOR_FROM_HELPER.list, helper.list, (list) =>
+      this.#selections.helper(
         list
           ? state.e.map(list, (key, val) => ({
               text: val.name,

@@ -19,14 +19,10 @@ export type StateInitResult<T> = T extends () => PromiseLike<infer R>
       ? T
       : never;
 
-/**What a helper holds that belongs to the values of its state, like the limits of a number, the related states.
- * Each helper has one, StateNumberRelated for the number helper, and a key telling it apart, which state.n.is_related checks*/
-export interface StateRelatedBase {}
-
 export interface StateHelperBaseOptions {}
 
 export abstract class StateHelperBase<RRT extends SR<any>, WT>
-  implements StateHelper<RRT, WT>, StateRelatedBase
+  implements StateHelper<RRT, WT>
 {
   /**Called by state when value is set */
   on_change(_value: RRT): void {}

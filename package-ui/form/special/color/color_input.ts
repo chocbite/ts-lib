@@ -176,7 +176,6 @@ class FormColor<
     this.#show_alpha();
   }
 
-  protected state_related(_related: {}): void {}
 }
 define_element(FormColor);
 

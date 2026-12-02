@@ -52,28 +52,28 @@ describe("State Number Min Max", async () => {
       err_nice(st.errors.BELOW_MIN, "-11 is smaller than the limit of 0"),
     );
   });
-  it("Checking related min max", async () => {
+  it("Checking the helper min max", async () => {
     const state_inst = st.rosw(
       st.n.help(ok(5), { min: st.ok(0), max: st.ok(10) }),
       true,
     );
-    const related = state_inst.helper;
-    expect((await related.min!.read()).unwrap()).to.equal(0);
-    expect((await related.max!.read()).unwrap()).to.equal(10);
+    const helper = state_inst.helper;
+    expect((await helper.min!.read()).unwrap()).to.equal(0);
+    expect((await helper.max!.read()).unwrap()).to.equal(10);
   });
 });
 describe("State Number Unit", async () => {
-  it("Checking related unit", async () => {
+  it("Checking the helper unit", async () => {
     const state_inst = st.rosw(st.n.help(ok(5), { unit: st.ok("test") }), true);
-    const related = state_inst.helper;
-    expect((await related.unit!.read()).unwrap()).to.equal("test");
+    const helper = state_inst.helper;
+    expect((await helper.unit!.read()).unwrap()).to.equal("test");
   });
 });
 describe("State Number decimals", async () => {
-  it("Checking related decimals", async () => {
+  it("Checking the helper decimals", async () => {
     const state_inst = st.rosw(st.n.help(ok(5), { decimals: st.ok(2) }), true);
-    const related = state_inst.helper;
-    expect((await related.decimals!.read()).unwrap()).to.equal(2);
+    const helper = state_inst.helper;
+    expect((await helper.decimals!.read()).unwrap()).to.equal(2);
   });
   it("Checking limiter decimals step", async () => {
     const state_inst = st.rosw(
@@ -210,13 +210,13 @@ describe("State String Max Len", async () => {
       err_nice(st.errors.TEXT_TOO_LONG, "the text is longer than the limit of 10 characters"),
     );
   });
-  it("Checking related max len", async () => {
+  it("Checking the helper max len", async () => {
     const state_inst = st.rosw(
       st.s.help(ok("5"), { max_length: st.ok(10) }),
       true,
     );
-    const related = state_inst.helper;
-    expect((await related.max_length!.read()).unwrap()).to.equal(10);
+    const helper = state_inst.helper;
+    expect((await helper.max_length!.read()).unwrap()).to.equal(10);
   });
 });
 
@@ -241,13 +241,13 @@ describe("State String Max Byte Len", async () => {
       err_nice(st.errors.TEXT_TOO_LONG, "the text is longer than the limit of 10 bytes"),
     );
   });
-  it("Checking related max byte len", async () => {
+  it("Checking the helper max byte len", async () => {
     const state_inst = st.rosw(
       st.s.help(ok("5"), { max_length_bytes: st.ok(10) }),
       true,
     );
-    const related = state_inst.helper;
-    expect((await related.max_length_bytes!.read()).unwrap()).to.equal(10);
+    const helper = state_inst.helper;
+    expect((await helper.max_length_bytes!.read()).unwrap()).to.equal(10);
   });
 });
 
@@ -373,7 +373,7 @@ describe("The helper of a state", () => {
     const max = st.ok(10);
     const number = st.rosw(st.n.help(ok(5), { max }));
     expect(number.helper.max).toBe(max);
-    expect(st.n.is_related(number.helper)).toBe(true);
+    expect(st.n.is_helper(number.helper)).toBe(true);
     expectTypeOf(number.helper.max).toEqualTypeOf<State<number> | undefined>();
   });
 

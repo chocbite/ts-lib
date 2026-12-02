@@ -15,7 +15,6 @@ import {
   sync_get,
   StateHelperBase,
   StateHelperBaseOptions,
-  StateRelatedBase,
 } from "./helpers";
 
 //##################################################################################################################################################
@@ -105,18 +104,7 @@ export const COLLECTS_NUMBER = {
 //     | |  | | |____| |____| |    | |____| | \ \
 //     |_|  |_|______|______|_|    |______|_|  \_\
 
-export const STATE_NUMBER_RELATED_KEY = Symbol("state_number_related");
 export const STATE_NUMBER_HELPER_KEY = Symbol("state_number_helper");
-
-export interface StateNumberRelated extends StateRelatedBase {
-  readonly [STATE_NUMBER_RELATED_KEY]: true;
-  min?: State<number>;
-  max?: State<number>;
-  unit?: State<string>;
-  decimals?: State<number>;
-  step?: State<number>;
-  start?: State<number>;
-}
 
 export interface StateNumberHelperOptions extends StateHelperBaseOptions {
   /** min minimum allowed number */
@@ -134,8 +122,15 @@ export interface StateNumberHelperOptions extends StateHelperBaseOptions {
 }
 
 export interface StateNumberHelper
-  extends StateHelperBase<SR<number>, number>,
-    StateNumberRelated {}
+  extends StateHelperBase<SR<number>, number> {
+  readonly [STATE_NUMBER_HELPER_KEY]: true;
+  readonly min?: State<number>;
+  readonly max?: State<number>;
+  readonly unit?: State<string>;
+  readonly decimals?: State<number>;
+  readonly step?: State<number>;
+  readonly start?: State<number>;
+}
 
 /**Options of a number helper that checks synchronously, every state it checks with is sync*/
 export interface StateNumberHelperSyncOptions extends StateNumberHelperOptions {
@@ -219,11 +214,8 @@ function number_check(
 
 export class StateNumberHelperBase
   extends StateHelperBase<SR<number>, number>
-  implements StateNumberRelated
+  implements StateNumberHelper
 {
-  get [STATE_NUMBER_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_NUMBER_HELPER_KEY](): true {
     return true;
   }
@@ -292,23 +284,14 @@ export class StateNumberHelperBase
 //     |______/_/ \_\_|     \____/|_|  \_\ |_| |_____/
 
 export const NUMBER = {
-  /**Number related state collectors */
+  /**Collected states of number states */
   collects: COLLECTS_NUMBER,
-  /**Number related state collectors */
+  /**Collected states of number states */
   c: COLLECTS_NUMBER,
-  /**Unique key to check if object is a number related */
-  RELATED_KEY: STATE_NUMBER_RELATED_KEY,
-  /**Returns true if object is a number related */
-  is_related(r: any): r is StateNumberRelated {
-    return Boolean(
-      r &&
-      (r as { [STATE_NUMBER_RELATED_KEY]: boolean })[STATE_NUMBER_RELATED_KEY],
-    );
-  },
   /**Unique key to check if object is a number helper */
   HELPER_KEY: STATE_NUMBER_HELPER_KEY,
   /**Returns true if object is a number helper */
-  is_helper(h: any): h is StateNumberHelperBase {
+  is_helper(h: any): h is StateNumberHelper {
     return Boolean(
       h &&
       (h as { [STATE_NUMBER_HELPER_KEY]: boolean })[STATE_NUMBER_HELPER_KEY],

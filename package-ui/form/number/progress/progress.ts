@@ -1,5 +1,5 @@
 import { define_element, input_key, type InputOptions } from "#base";
-import type { StateNumberRelated, StateOrVal } from "@chocbite/ts-lib/state";
+import type { StateNumberHelper, StateOrVal } from "@chocbite/ts-lib/state";
 import {
   FormSetting,
   FormValue,
@@ -8,7 +8,7 @@ import {
 } from "../../base";
 import "./progress.scss";
 
-/**Inputs of the progress bar, not given the related value of the value state is used*/
+/**Inputs of the progress bar, not given the value from the helper of the value state is used*/
 const PROGRESS = {
   /**Value of an empty bar, 0 by default*/
   min: input_key<StateOrVal<number>>(),
@@ -19,7 +19,7 @@ const PROGRESS = {
   /**Unit shown after the value*/
   unit: input_key<StateOrVal<string>>(),
 };
-const PROGRESS_RELATED = {
+const PROGRESS_FROM_HELPER = {
   min: input_key<StateOrVal<number | null>>(),
   max: input_key<StateOrVal<number | null>>(),
   decimals: input_key<StateOrVal<number | null>>(),
@@ -98,18 +98,18 @@ class FormProgress<
     this.#val.textContent = "";
   }
 
-  protected state_related(related: Partial<StateNumberRelated>): void {
-    this.follow_related(PROGRESS_RELATED.min, related.min, (v) =>
-      this.#min.related(v),
+  protected state_helper(helper: Partial<StateNumberHelper>): void {
+    this.follow_helper(PROGRESS_FROM_HELPER.min, helper.min, (v) =>
+      this.#min.helper(v),
     );
-    this.follow_related(PROGRESS_RELATED.max, related.max, (v) =>
-      this.#max.related(v),
+    this.follow_helper(PROGRESS_FROM_HELPER.max, helper.max, (v) =>
+      this.#max.helper(v),
     );
-    this.follow_related(PROGRESS_RELATED.decimals, related.decimals, (v) =>
-      this.#decimals.related(v),
+    this.follow_helper(PROGRESS_FROM_HELPER.decimals, helper.decimals, (v) =>
+      this.#decimals.helper(v),
     );
-    this.follow_related(PROGRESS_RELATED.unit, related.unit, (v) =>
-      this.#unit.related(v),
+    this.follow_helper(PROGRESS_FROM_HELPER.unit, helper.unit, (v) =>
+      this.#unit.helper(v),
     );
   }
 }

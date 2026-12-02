@@ -1,5 +1,5 @@
 import { input_key, type InputOptions } from "#base";
-import type { StateNumberRelated, StateOrVal } from "@chocbite/ts-lib/state";
+import type { StateNumberHelper, StateOrVal } from "@chocbite/ts-lib/state";
 import type { SVGFunc } from "#svg";
 import {
   FormSetting,
@@ -9,7 +9,7 @@ import {
 } from "../base";
 import "./number_base.scss";
 
-/**Inputs of number elements, not given the related value of the value state is used*/
+/**Inputs of number elements, not given the value from the helper of the value state is used*/
 const NUMBER = {
   /**Lowest value*/
   min: input_key<StateOrVal<number>>(),
@@ -24,8 +24,8 @@ const NUMBER = {
   /**Unit shown after the value*/
   unit: input_key<StateOrVal<string>>(),
 };
-/**Related values of the value state, followed while the inputs are not given*/
-const NUMBER_RELATED = {
+/**Values from the helper of the value state, followed while the inputs are not given*/
+const NUMBER_FROM_HELPER = {
   min: input_key<StateOrVal<number | null>>(),
   max: input_key<StateOrVal<number | null>>(),
   step: input_key<StateOrVal<number | null>>(),
@@ -52,7 +52,7 @@ export type FormStepperOptions = FormNumberOptions &
 export type FormStepperCreateOptions<ID extends string | undefined> =
   FormStepperOptions & FormValueCreateOptions<ID>;
 
-/**Base of number elements the user changes, the settings come from the inputs, or else from the related values of the value state*/
+/**Base of number elements the user changes, the settings come from the inputs, or else from the helper of the value state*/
 export abstract class FormNumberWrite<
   ID extends string | undefined = string | undefined,
 > extends FormValueWrite<number, ID> {
@@ -84,24 +84,24 @@ export abstract class FormNumberWrite<
     return this;
   }
 
-  protected state_related(related: Partial<StateNumberRelated>): void {
-    this.follow_related(NUMBER_RELATED.min, related.min, (v) =>
-      this.#min.related(v),
+  protected state_helper(helper: Partial<StateNumberHelper>): void {
+    this.follow_helper(NUMBER_FROM_HELPER.min, helper.min, (v) =>
+      this.#min.helper(v),
     );
-    this.follow_related(NUMBER_RELATED.max, related.max, (v) =>
-      this.#max.related(v),
+    this.follow_helper(NUMBER_FROM_HELPER.max, helper.max, (v) =>
+      this.#max.helper(v),
     );
-    this.follow_related(NUMBER_RELATED.step, related.step, (v) =>
-      this.#step.related(v),
+    this.follow_helper(NUMBER_FROM_HELPER.step, helper.step, (v) =>
+      this.#step.helper(v),
     );
-    this.follow_related(NUMBER_RELATED.start, related.start, (v) =>
-      this.#start.related(v),
+    this.follow_helper(NUMBER_FROM_HELPER.start, helper.start, (v) =>
+      this.#start.helper(v),
     );
-    this.follow_related(NUMBER_RELATED.decimals, related.decimals, (v) =>
-      this.#decimals.related(v),
+    this.follow_helper(NUMBER_FROM_HELPER.decimals, helper.decimals, (v) =>
+      this.#decimals.helper(v),
     );
-    this.follow_related(NUMBER_RELATED.unit, related.unit, (v) =>
-      this.#unit.related(v),
+    this.follow_helper(NUMBER_FROM_HELPER.unit, helper.unit, (v) =>
+      this.#unit.helper(v),
     );
   }
 

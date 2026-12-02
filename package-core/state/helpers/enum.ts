@@ -7,10 +7,8 @@ import {
   sync_get,
   StateHelperBase,
   StateHelperBaseOptions,
-  StateRelatedBase,
 } from "./helpers";
 
-export const STATE_ENUM_RELATED_KEY = Symbol("state_enum_related");
 export const STATE_ENUM_HELPER_KEY = Symbol("state_enum_helper");
 
 declare global {
@@ -34,13 +32,6 @@ type StateEnumHelperList<T extends string> = {
   [P in T]: EnumHelperEntry;
 };
 
-export interface StateEnumRelated<
-  L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
-> extends StateRelatedBase {
-  readonly [STATE_ENUM_RELATED_KEY]: true;
-  list: State<L, any>;
-}
-
 export interface StateEnumHelperOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
 > extends StateHelperBaseOptions {
@@ -50,8 +41,10 @@ export interface StateEnumHelperOptions<
 export interface StateEnumHelper<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-> extends StateHelperBase<SR<K>, K>,
-    StateEnumRelated<L> {}
+> extends StateHelperBase<SR<K>, K> {
+  readonly [STATE_ENUM_HELPER_KEY]: true;
+  readonly list: State<L, any>;
+}
 
 /**Options of an enum helper that checks synchronously, its list is a sync state*/
 export interface StateEnumHelperSyncOptions<
@@ -106,11 +99,8 @@ export class StateEnumHelperBase<
   K extends string = keyof L & string,
 >
   extends StateHelperBase<SR<K>, K>
-  implements StateEnumRelated<L>
+  implements StateEnumHelper<L, K>
 {
-  get [STATE_ENUM_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_ENUM_HELPER_KEY](): true {
     return true;
   }
@@ -147,21 +137,7 @@ export class StateEnumHelperBase<
 //     | |  | | |__| | |____| |   _| |_
 //     |_|  |_|\____/|______|_|  |_____|
 
-export const STATE_ENUM_MULTI_RELATED_KEY = Symbol("state_enum_multi_related");
 export const STATE_ENUM_MULTI_HELPER_KEY = Symbol("state_enum_multi_helper");
-
-/**Related states of a state holding several values of an enum list, like the choices of a multi select*/
-export interface StateEnumMultiRelated<
-  L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
-> extends StateRelatedBase {
-  readonly [STATE_ENUM_MULTI_RELATED_KEY]: true;
-  /**The values that can be in the value*/
-  list: State<L, any>;
-  /**Fewest values the value can have*/
-  min?: State<number>;
-  /**Most values the value can have*/
-  max?: State<number>;
-}
 
 export interface StateEnumMultiHelperOptions<
   L extends StateEnumHelperList<any> = StateEnumHelperList<any>,
@@ -186,8 +162,15 @@ export interface StateEnumMultiHelperSyncOptions<
 export interface StateEnumMultiHelper<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-> extends StateHelperBase<SR<K[]>, K[]>,
-    StateEnumMultiRelated<L> {}
+> extends StateHelperBase<SR<K[]>, K[]> {
+  readonly [STATE_ENUM_MULTI_HELPER_KEY]: true;
+  /**The values that can be in the value*/
+  readonly list: State<L, any>;
+  /**Fewest values the value can have*/
+  readonly min?: State<number>;
+  /**Most values the value can have*/
+  readonly max?: State<number>;
+}
 
 /**An enum multi helper that also checks synchronously, what help_multi gives when its list, min and max are sync states*/
 export interface StateEnumMultiHelperSync<
@@ -284,11 +267,8 @@ export class StateEnumMultiHelperBase<
   K extends string = keyof L & string,
 >
   extends StateHelperBase<SR<K[]>, K[]>
-  implements StateEnumMultiRelated<L>
+  implements StateEnumMultiHelper<L, K>
 {
-  get [STATE_ENUM_MULTI_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_ENUM_MULTI_HELPER_KEY](): true {
     return true;
   }
@@ -331,18 +311,10 @@ export class StateEnumMultiHelperBase<
 }
 
 export const ENUM = {
-  /**Unique key to check if object is a enum related */
-  RELATED_KEY: STATE_ENUM_RELATED_KEY,
-  /**Returns true if object is a enum related */
-  is_related(r: any): r is StateEnumRelated {
-    return Boolean(
-      r && (r as { [STATE_ENUM_RELATED_KEY]: boolean })[STATE_ENUM_RELATED_KEY],
-    );
-  },
   /**Unique key to check if object is a enum helper */
   HELPER_KEY: STATE_ENUM_HELPER_KEY,
   /**Returns true if object is a enum helper */
-  is_helper(h: any): h is StateEnumHelperBase {
+  is_helper(h: any): h is StateEnumHelper {
     return Boolean(
       h && (h as { [STATE_ENUM_HELPER_KEY]: boolean })[STATE_ENUM_HELPER_KEY],
     );
@@ -350,21 +322,10 @@ export const ENUM = {
   /**Creates an enum helper struct, use list method to make a list with correct typing.
    * It also checks synchronously when its list is a sync state*/
   help,
-  /**Unique key to check if object is a enum multi related */
-  MULTI_RELATED_KEY: STATE_ENUM_MULTI_RELATED_KEY,
-  /**Returns true if object is a enum multi related, the related of a state holding several values of a list*/
-  is_multi_related(r: any): r is StateEnumMultiRelated {
-    return Boolean(
-      r &&
-      (r as { [STATE_ENUM_MULTI_RELATED_KEY]: boolean })[
-        STATE_ENUM_MULTI_RELATED_KEY
-      ],
-    );
-  },
   /**Unique key to check if object is a enum multi helper */
   MULTI_HELPER_KEY: STATE_ENUM_MULTI_HELPER_KEY,
   /**Returns true if object is a enum multi helper */
-  is_multi_helper(h: any): h is StateEnumMultiHelperBase {
+  is_multi_helper(h: any): h is StateEnumMultiHelper {
     return Boolean(
       h &&
       (h as { [STATE_ENUM_MULTI_HELPER_KEY]: boolean })[

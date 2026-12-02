@@ -11,7 +11,6 @@ import {
   StateHelperBase,
   StateHelperBaseOptions,
   StateInit,
-  StateRelatedBase,
 } from "./helpers";
 
 //##################################################################################################################################################
@@ -307,29 +306,22 @@ function write_apply<T>(
 //     |  __  |  __| | |    |  ___/|  __| |  _  /
 //     | |  | | |____| |____| |    | |____| | \ \
 //     |_|  |_|______|______|_|    |______|_|  \_\
-export const STATE_ARRAY_RELATED_KEY = Symbol("state_array_related");
 export const STATE_ARRAY_HELPER_KEY = Symbol("state_array_helper");
-
-export interface StateArrayRelated extends StateRelatedBase {
-  readonly [STATE_ARRAY_RELATED_KEY]: true;
-  length: StateROS<number>;
-}
 
 export interface StateArrayHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateArrayHelper<
   T extends any[],
   WT extends any[] = T,
-> extends StateHelperSync<SR<T>, WT>,
-    StateArrayRelated {}
+> extends StateHelperSync<SR<T>, WT> {
+  readonly [STATE_ARRAY_HELPER_KEY]: true;
+  readonly length: StateROS<number>;
+}
 
 export class StateArrayHelperBase<T extends any[], WT extends any[]>
   extends StateHelperBase<SR<T>, WT>
-  implements StateArrayRelated
+  implements StateArrayHelper<T, WT>
 {
-  get [STATE_ARRAY_RELATED_KEY](): true {
-    return true;
-  }
   get [STATE_ARRAY_HELPER_KEY](): true {
     return true;
   }
@@ -368,15 +360,8 @@ export class StateArrayHelperBase<T extends any[], WT extends any[]>
 //     |______/_/ \_\_|     \____/|_|  \_\ |_| |_____/
 
 export const ARRAY = {
-  /**Returns true if object is a array related */
-  is_related(r: any): r is StateArrayRelated {
-    return Boolean(
-      r &&
-      (r as { [STATE_ARRAY_RELATED_KEY]: boolean })[STATE_ARRAY_RELATED_KEY],
-    );
-  },
   /**Returns true if object is a array helper */
-  is_helper(h: any): h is StateArrayHelperBase<any, any> {
+  is_helper(h: any): h is StateArrayHelper<any[], any[]> {
     return Boolean(
       h && (h as { [STATE_ARRAY_HELPER_KEY]: boolean })[STATE_ARRAY_HELPER_KEY],
     );

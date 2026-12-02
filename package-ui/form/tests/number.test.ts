@@ -23,7 +23,7 @@ const allow_capture = (element: Element) => {
   element.releasePointerCapture = () => {};
 };
 
-interface NumberRelated {
+interface NumberLimits {
   min?: number;
   max?: number;
   step?: number;
@@ -33,16 +33,16 @@ interface NumberRelated {
 }
 
 /**Writable number state with a number helper, its write checks the value*/
-const number_state = (value: number, related: NumberRelated = {}) =>
+const number_state = (value: number, limits: NumberLimits = {}) =>
   st.rosw(
     st.n.help(ok(value), {
-      min: related.min === undefined ? undefined : st.ok(related.min),
-      max: related.max === undefined ? undefined : st.ok(related.max),
-      step: related.step === undefined ? undefined : st.ok(related.step),
-      start: related.start === undefined ? undefined : st.ok(related.start),
+      min: limits.min === undefined ? undefined : st.ok(limits.min),
+      max: limits.max === undefined ? undefined : st.ok(limits.max),
+      step: limits.step === undefined ? undefined : st.ok(limits.step),
+      start: limits.start === undefined ? undefined : st.ok(limits.start),
       decimals:
-        related.decimals === undefined ? undefined : st.ok(related.decimals),
-      unit: related.unit === undefined ? undefined : st.ok(related.unit),
+        limits.decimals === undefined ? undefined : st.ok(limits.decimals),
+      unit: limits.unit === undefined ? undefined : st.ok(limits.unit),
     }),
     true,
   );
@@ -426,7 +426,7 @@ describe("Number input", () => {
     expect(max_legend.textContent).toBe("Max:10.0");
   });
 
-  it("follows changes of a related limit state", () => {
+  it("follows changes of a limit state of the helper", () => {
     const min = st.ok_w(0);
     const state = st.rosw(st.n.help(ok(5), { min }), true);
     const { element, min_legend } = make_input();
@@ -905,7 +905,7 @@ describe("Progress", () => {
     expect(parts(element).bar.style.width).toBe("50%");
   });
 
-  it("a limit given as input wins over the related limit of the value state, the others still apply", () => {
+  it("a limit given as input wins over the limit of the helper of the value state, the others still apply", () => {
     const value = number_state(25, { max: 100, unit: "%" });
     const element = document.body.appendChild(
       form_progress({ value, max: 50 }),
@@ -925,7 +925,7 @@ describe("Progress", () => {
     expect(parseFloat(bar.style.width)).toBeCloseTo(100 / 6, 3);
   });
 
-  it("redraws when the related states of the bound state change", async () => {
+  it("redraws when the states of the helper of the bound state change", async () => {
     const decimals = st.ok_w(0);
     const max = st.ok_w(100);
     const state = st.rosw(st.n.help(ok(25), { decimals, max }), true);

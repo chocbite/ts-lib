@@ -406,8 +406,8 @@ describe("Array Methods on Local State", async () => {
 describe("Array Helper", async () => {
   it("help creates helper", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2, 3])), true);
-    const related = s.helper;
-    expect(related).toBeDefined();
+    const helper = s.helper;
+    expect(helper).toBeDefined();
   });
 
   it("helper tracks length on push", async () => {
@@ -438,19 +438,9 @@ describe("Array Helper", async () => {
     expect(s.helper.length.ok()).to.equal(4);
   });
 
-  it("is_related returns true for related helper", async () => {
-    const s = st.rosw(st.a.help(ok<number[]>([1])), true);
-    expect(st.a.is_related(s.helper)).to.equal(true);
-  });
-
   it("is_helper returns true for helper", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1])), true);
     expect(st.a.is_helper(s.helper)).to.equal(true);
-  });
-
-  it("is_related returns false for non-related", async () => {
-    expect(st.a.is_related(null)).to.equal(false);
-    expect(st.a.is_related({})).to.equal(false);
   });
 
   it("is_helper returns false for non-helper", async () => {
