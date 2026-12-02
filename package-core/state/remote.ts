@@ -3,19 +3,16 @@ import {
   sync_resolve,
 } from "#common";
 import {
-  none,
   ok,
-  OptionNone,
   ResultInferOk,
   ResultOk,
   err_nice,
 } from "#result";
 import { not_writable, state_errors } from "./errors";
 import { StateBase } from "./base";
-import { StateNoHelper as NoHelper, StateHelperBase } from "./helpers/helpers";
+import { StateHelperBase } from "./helpers/helpers";
 import {
   StateHelper as Helper,
-  HelperRelated as HELToREL,
   StateResult as SR,
   type StateWriteOf,
   type StateWriteType,
@@ -38,7 +35,7 @@ type W<RRT extends SR<any>> = StateWriteOf<RRT>;
 //        |_|     |_|  |_|    |______|_____/
 export interface StateRemoteOwner<
   RRT extends SR<any>,
-  HEL extends Helper<RRT, W<RRT>, any>,
+  HEL extends Helper<RRT, W<RRT>> | undefined,
 > {
   /**Updates the value and fulfills all promises for value
    * @param update if true, also updates the buffer and notifies subscribers, otherwise only fulfills the promises for single gets*/
@@ -47,45 +44,45 @@ export interface StateRemoteOwner<
   update_value(value: RRT): void;
   /**Gets the current buffer value*/
   get buffer(): RRT | undefined;
-  get state(): State<ResultInferOk<RRT>, HELToREL<HEL>>;
+  get state(): State<ResultInferOk<RRT>, HEL>;
   /**Sets the state that decides if writing is allowed right now, undefined removes the gate */
   set_write_enabled(gate: State<boolean> | undefined): void;
 }
 
 export type StateRemoteFuncROA<
   T,
-  HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper,
-> = StateROA<T, HELToREL<HEL>> &
-  StateRemoteOwner<ResultOk<T>, HELToREL<HEL>> & {
-    readonly read_only: StateROA<T, HELToREL<HEL>>;
-    readonly read_write?: StateROAW<T, HELToREL<HEL>>;
+  HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined,
+> = StateROA<T, HEL> &
+  StateRemoteOwner<ResultOk<T>, HEL> & {
+    readonly read_only: StateROA<T, HEL>;
+    readonly read_write?: StateROAW<T, HEL>;
   };
 
 export type StateRemoteFuncREA<
   T,
-  HEL extends Helper<SR<T>, StateWriteType<T>, any> = NoHelper,
-> = StateREA<T, HELToREL<HEL>> &
+  HEL extends Helper<SR<T>, StateWriteType<T>> | undefined = undefined,
+> = StateREA<T, HEL> &
   StateRemoteOwner<SR<T>, HEL> & {
-    readonly read_only: StateREA<T, HELToREL<HEL>>;
-    readonly read_write?: StateREAW<T, HELToREL<HEL>>;
+    readonly read_only: StateREA<T, HEL>;
+    readonly read_write?: StateREAW<T, HEL>;
   };
 
 export type StateRemoteFuncROAW<
   T,
-  HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper,
-> = StateROAW<T, HELToREL<HEL>> &
-  StateRemoteOwner<ResultOk<T>, HELToREL<HEL>> & {
-    readonly read_only: StateROA<T, HELToREL<HEL>>;
-    readonly read_write: StateROAW<T, HELToREL<HEL>>;
+  HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined,
+> = StateROAW<T, HEL> &
+  StateRemoteOwner<ResultOk<T>, HEL> & {
+    readonly read_only: StateROA<T, HEL>;
+    readonly read_write: StateROAW<T, HEL>;
   };
 
 export type StateRemoteFuncREAW<
   T,
-  HEL extends Helper<SR<T>, StateWriteType<T>, any> = NoHelper,
-> = StateREAW<T, HELToREL<HEL>> &
-  StateRemoteOwner<SR<T>, HELToREL<HEL>> & {
-    readonly read_only: StateREA<T, HELToREL<HEL>>;
-    readonly read_write: StateREAW<T, HELToREL<HEL>>;
+  HEL extends Helper<SR<T>, StateWriteType<T>> | undefined = undefined,
+> = StateREAW<T, HEL> &
+  StateRemoteOwner<SR<T>, HEL> & {
+    readonly read_only: StateREA<T, HEL>;
+    readonly read_write: StateREAW<T, HEL>;
   };
 
 //##################################################################################################################################################
@@ -110,12 +107,12 @@ export type StateRemoteFuncREAW<
  * likevise when the last subscriber unsubscribes the retention delay is added before teardownConnection is called
  * this can prevent unneeded calls if the user is switching around quickly between things referencing states
  * @template RRT - The type of the state’s result
- * @template HEL - The helper of the state, its related states are the related states of the state*/
+ * @template HEL - The helper of the state, see helper*/
 export abstract class StateRemote<
   RRT extends SR<any>,
-  HEL extends Helper<RRT, W<RRT>, OptionNone>,
+  HEL extends Helper<RRT, W<RRT>> | undefined,
 >
-  extends StateBase<RRT, HELToREL<HEL>>
+  extends StateBase<RRT, HEL>
   implements StateRemoteOwner<RRT, HEL>
 {
   #valid: number | true = 0;
@@ -315,10 +312,10 @@ export abstract class StateRemote<
 
 /**Alternative state resource which can be initialized with functions
  * @template RRT - The type of the state’s result
- * @template HEL - The helper of the state, its related states are the related states of the state*/
+ * @template HEL - The helper of the state, see helper*/
 class Func<
   RRT extends SR<any>,
-  HEL extends Helper<RRT, W<RRT>, OptionNone>,
+  HEL extends Helper<RRT, W<RRT>> | undefined,
 > extends StateRemote<RRT, HEL> {
   constructor(
     read_ok: boolean,
@@ -350,7 +347,7 @@ class Func<
     this.write_debounce = write_debounce || 0;
   }
 
-  #helper?: StateHelperBase<any, any, any>;
+  #helper?: StateHelperBase<any, any>;
 
   readonly timeout: number;
   readonly debounce: number;
@@ -389,8 +386,8 @@ class Func<
     else return sync_resolve(not_writable());
   }
 
-  related(): HELToREL<HEL> {
-    return (this.#helper?.related() ?? none()) as HELToREL<HEL>;
+  get helper(): HEL {
+    return this.#helper as HEL;
   }
   limit(value: W<RRT>): PromiseLike<SR<W<RRT>>> {
     return this.#helper?.limit(value) ?? sync_resolve(ok(value));
@@ -432,14 +429,14 @@ interface FuncWriteTimes extends FuncTimes {
 const rea = {
   /**Alternative state resource which can be initialized with functions
    * @template T - The type of the state’s value when read.
-   * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
+   * @template HEL - Helper to limit and check written values and holding what belongs to the values, defaults to none.
    * @param once function called when state value is requested once
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
    * @param times timing of value retrival and connection setup and teardown
-   * @param helper helper to limit and check written values and to give related states
+   * @param helper helper to limit and check written values and holding what belongs to the values, given as helper of the state
    * */
-  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined>(
     once: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     setup: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     teardown: (state: StateRemoteOwner<SR<T>, HEL>) => void,
@@ -465,14 +462,14 @@ const rea = {
 const roa = {
   /**Alternative state resource which can be initialized with functions
    * @template T - The type of the state’s value when read.
-   * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
+   * @template HEL - Helper to limit and check written values and holding what belongs to the values, defaults to none.
    * @param once function called when state value is requested once
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
    * @param times timing of value retrival and connection setup and teardown
-   * @param helper helper to limit and check written values and to give related states
+   * @param helper helper to limit and check written values and holding what belongs to the values, given as helper of the state
    * */
-  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined>(
     once: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     setup: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     teardown: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
@@ -498,15 +495,15 @@ const roa = {
 const reaw = {
   /**Alternative state resource which can be initialized with functions
    * @template T - The type of the state’s value when read.
-   * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
+   * @template HEL - Helper to limit and check written values and holding what belongs to the values, defaults to none.
    * @param once function called when state value is requested once, returns a Err(string) on failure
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
    * @param write_action function called after write debounce finished with the last written value
    * @param times timing of value retrival, connection setup and teardown and writes
-   * @param helper helper to limit and check written values and to give related states
+   * @param helper helper to limit and check written values and holding what belongs to the values, given as helper of the state
    * */
-  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined>(
     once: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     setup: (state: StateRemoteOwner<SR<T>, HEL>) => void,
     teardown: (state: StateRemoteOwner<SR<T>, HEL>) => void,
@@ -536,15 +533,15 @@ const reaw = {
 const roaw = {
   /**Alternative state resource which can be initialized with functions
    * @template T - The type of the state’s value when read.
-   * @template HEL - Helper to limit and check written values and to give related states, defaults to none.
+   * @template HEL - Helper to limit and check written values and holding what belongs to the values, defaults to none.
    * @param once function called when state value is requested once, returns a Err(string) on failure
    * @param setup function called when state has been subscribed to
    * @param teardown function called when state has been unsubscribed from completely
    * @param write_action function called after write debounce finished with the last written value
    * @param times timing of value retrival, connection setup and teardown and writes
-   * @param helper helper to limit and check written values and to give related states
+   * @param helper helper to limit and check written values and holding what belongs to the values, given as helper of the state
    * */
-  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>, any> = NoHelper>(
+  from<T, HEL extends Helper<ResultOk<T>, StateWriteType<T>> | undefined = undefined>(
     once: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     setup: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,
     teardown: (state: StateRemoteOwner<ResultOk<T>, HEL>) => void,

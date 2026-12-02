@@ -132,7 +132,7 @@ describe("Object Helper", async () => {
       st.o.help(ok<Record<string, number>>({ a: 1, b: 2 })),
       true,
     );
-    const related = s.related().unwrap();
+    const related = s.helper;
     expect(related).toBeDefined();
   });
 
@@ -306,7 +306,7 @@ describe("Object Read / Apply", async () => {
 
   it("is_related returns true for related helper", async () => {
     const s = st.rosw(st.o.help(ok<Record<string, number>>({ a: 1 })), true);
-    expect(st.o.is_related(s.related().unwrap())).to.equal(true);
+    expect(st.o.is_related(s.helper)).to.equal(true);
   });
 
   it("is_related returns false for non-related", async () => {
@@ -316,7 +316,7 @@ describe("Object Read / Apply", async () => {
 
   it("is_helper returns true for helper", async () => {
     const s = st.rosw(st.o.help(ok<Record<string, number>>({ a: 1 })), true);
-    expect(st.o.is_helper(s.related().unwrap())).to.equal(true);
+    expect(st.o.is_helper(s.helper)).to.equal(true);
   });
 
   it("is_helper returns false for non-helper", async () => {

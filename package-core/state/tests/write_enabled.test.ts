@@ -135,7 +135,7 @@ describe("Read only view", function () {
   });
   it("Passes related through", function () {
     const state = st.rosw(st.n.help(ok(5), { min: st.ok(0) }), true);
-    expect(state.read_only.related().unwrap()).toBe(state.related().unwrap());
+    expect(state.read_only.helper).toBe(state.helper);
   });
   it("Async state view stays async", async function () {
     const state = st.reaw<number>(async () => ok(3), true);

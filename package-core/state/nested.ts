@@ -1,5 +1,5 @@
 import { sync_resolve } from "#common";
-import { err, none, ok, type NiceError, type OptionNone } from "#result";
+import { err, ok, type NiceError } from "#result";
 import {
   set_nested_maker,
   STATE_DERIVED_KEY,
@@ -17,7 +17,7 @@ type Picked = State<unknown, any> | SR<unknown>;
 /**The state in the value of a state, see nested in types.ts.
  * Like proxies and collected states it follows its states only while it has subscribers,
  * then it subscribes to the outer state and the current inner state, and moves to the new inner state when the outer one changes*/
-class StateNested extends StateBase<SR<unknown>, OptionNone> {
+class StateNested extends StateBase<SR<unknown>, undefined> {
   readonly #outer: State<unknown, any>;
   readonly #select: (value: unknown) => unknown;
   readonly #error?: NiceError;
@@ -175,9 +175,6 @@ class StateNested extends StateBase<SR<unknown>, OptionNone> {
   get rok(): boolean {
     if (!this.#outer.rok || this.#error) return false;
     return this.#inner_now()?.rok ?? true;
-  }
-  related(): OptionNone {
-    return none();
   }
 
   //#Writer Context

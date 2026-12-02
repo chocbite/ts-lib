@@ -1,4 +1,4 @@
-import { ok, type OptionNone, err_nice, NiceError } from "#result";
+import { ok, err_nice, NiceError } from "#result";
 import { describe, expect, expectTypeOf, it } from "vitest";
 import {
   state as st,
@@ -74,7 +74,7 @@ describe("as_state", () => {
     ).toEqualTypeOf<StateREA<number>>();
     //Keeps the related type of the state, a local state without helper has none
     expectTypeOf(st.as_state(st.err<number>(new NiceError(TEST_ERROR, "e")))).toEqualTypeOf<
-      StateRES<number, OptionNone>
+      StateRES<number, undefined>
     >();
   });
 });

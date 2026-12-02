@@ -1,4 +1,4 @@
-import { ok, OptionSome, some, err_nice, type ResultOk } from "#result";
+import { ok, err_nice, type ResultOk } from "#result";
 import { COLLECTED } from "../collected";
 import { state_errors } from "../errors";
 import {
@@ -33,11 +33,9 @@ export interface StateStringHelperOptions extends StateHelperBaseOptions {
   max_length_bytes?: State<number>;
 }
 
-export interface StateStringHelper extends StateHelperBase<
-  SR<string>,
-  string,
-  OptionSome<StateStringRelated>
-> {}
+export interface StateStringHelper
+  extends StateHelperBase<SR<string>, string>,
+    StateStringRelated {}
 
 /**Options of a string helper that checks synchronously, every state it checks with is sync*/
 export interface StateStringHelperSyncOptions extends StateStringHelperOptions {
@@ -48,7 +46,7 @@ export interface StateStringHelperSyncOptions extends StateStringHelperOptions {
 /**A string helper that also checks synchronously, what help gives when every state it checks with is sync*/
 export interface StateStringHelperSync
   extends StateStringHelper,
-    StateHelperSync<SR<string>, string, OptionSome<StateStringRelated>> {}
+    StateHelperSync<SR<string>, string> {}
 
 /**The results of max_length and max_length_bytes, undefined for those not given*/
 type StringLimits = [SR<number> | undefined, SR<number> | undefined];
@@ -95,7 +93,7 @@ function string_check(
 }
 
 export class StateStringHelperBase
-  extends StateHelperBase<SR<string>, string, OptionSome<StateStringRelated>>
+  extends StateHelperBase<SR<string>, string>
   implements StateStringRelated
 {
   get [STATE_STRING_RELATED_KEY](): true {
@@ -136,9 +134,6 @@ export class StateStringHelperBase
   /**Only for a sync helper, see StateStringHelperSync*/
   check_sync(value: string): SR<string> {
     return string_check(value, this.#get());
-  }
-  related(): OptionSome<StateStringRelated> {
-    return some(this);
   }
 }
 

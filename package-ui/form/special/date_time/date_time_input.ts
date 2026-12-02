@@ -3,7 +3,6 @@ import {
   material_calendar_month_rounded,
   material_schedule_rounded,
 } from "#icons";
-import type { Option } from "@chocbite/ts-lib/result";
 import type { StateOrVal } from "@chocbite/ts-lib/state";
 import {
   FormValueWrite,
@@ -206,7 +205,7 @@ class FormDateTime<
     this.warn_input.value = "";
   }
 
-  protected state_related(_related: Option<{}>): void {}
+  protected state_related(_related: {}): void {}
 }
 define_element(FormDateTime);
 

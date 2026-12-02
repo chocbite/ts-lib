@@ -1,7 +1,7 @@
 import ctm from "@chocbite/ts-lib-ui/context_menu";
 import list from "@chocbite/ts-lib-ui/list";
 import { array_from_length } from "@chocbite/ts-lib/common";
-import { err, ok, type Option } from "@chocbite/ts-lib/result";
+import { err, ok } from "@chocbite/ts-lib/result";
 import state, { type State, type StateROSW } from "@chocbite/ts-lib/state";
 import {
   box,
@@ -44,7 +44,7 @@ function sel_tree(amount: number, depth: number, base = 0): SelItem[] {
 }
 
 /**Selection state of the app, given to lists as their selected input */
-type SelState = StateROSW<number[], Option<{}>>;
+type SelState = StateROSW<number[]>;
 const sel_state = (keys: number[] = []): SelState => state.ok_w(keys);
 
 /**Adds a line under the list that shows the selected keys */

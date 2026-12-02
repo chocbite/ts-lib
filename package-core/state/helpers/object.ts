@@ -2,9 +2,7 @@ import { sync_resolve } from "#common";
 import { STATE_OBJECT_READ_KEY } from "./read_keys";
 import {
   ok,
-  OptionSome,
   ResultInferOk as RIO,
-  some,
 } from "#result";
 import { StateResult as SR, StateHelper } from "../types";
 import {
@@ -237,10 +235,11 @@ export interface StateObjectHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateObjectHelper<
   T extends Record<PropertyKey, any>,
-> extends StateHelper<SR<T>, T, OptionSome<StateObjectRelated>> {}
+> extends StateHelper<SR<T>, T>,
+    StateObjectRelated {}
 
 export class StateObjectHelperBase<T extends Record<PropertyKey, any>>
-  extends StateHelperBase<SR<T>, T, OptionSome<StateObjectRelated>>
+  extends StateHelperBase<SR<T>, T>
   implements StateObjectRelated
 {
   get [STATE_OBJECT_RELATED_KEY](): true {
@@ -258,9 +257,6 @@ export class StateObjectHelperBase<T extends Record<PropertyKey, any>>
     return sync_resolve(ok(value));
   }
 
-  related(): OptionSome<StateObjectRelated> {
-    return some(this);
-  }
 }
 
 export interface StateObjectMethods<T> {

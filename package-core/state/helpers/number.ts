@@ -1,5 +1,5 @@
 import { number_step_start_decimal } from "#math";
-import { ok, OptionSome, ResultOk, some, err_nice } from "#result";
+import { ok, ResultOk, err_nice } from "#result";
 import { state_errors } from "../errors";
 import { COLLECTED } from "../collected";
 import {
@@ -133,11 +133,9 @@ export interface StateNumberHelperOptions extends StateHelperBaseOptions {
   start?: State<number>;
 }
 
-export interface StateNumberHelper extends StateHelperBase<
-  SR<number>,
-  number,
-  OptionSome<StateNumberRelated>
-> {}
+export interface StateNumberHelper
+  extends StateHelperBase<SR<number>, number>,
+    StateNumberRelated {}
 
 /**Options of a number helper that checks synchronously, every state it checks with is sync*/
 export interface StateNumberHelperSyncOptions extends StateNumberHelperOptions {
@@ -151,7 +149,7 @@ export interface StateNumberHelperSyncOptions extends StateNumberHelperOptions {
 /**A number helper that also checks synchronously, what help gives when every state it checks with is sync*/
 export interface StateNumberHelperSync
   extends StateNumberHelper,
-    StateHelperSync<SR<number>, number, OptionSome<StateNumberRelated>> {}
+    StateHelperSync<SR<number>, number> {}
 
 /**The results of min, max, step, start and decimals, undefined for those not given*/
 type NumberLimits = [
@@ -220,7 +218,7 @@ function number_check(
 }
 
 export class StateNumberHelperBase
-  extends StateHelperBase<SR<number>, number, OptionSome<StateNumberRelated>>
+  extends StateHelperBase<SR<number>, number>
   implements StateNumberRelated
 {
   get [STATE_NUMBER_RELATED_KEY](): true {
@@ -283,9 +281,6 @@ export class StateNumberHelperBase
     return number_check(value, this.#get());
   }
 
-  related(): OptionSome<StateNumberRelated> {
-    return some(this);
-  }
 }
 
 //##################################################################################################################################################

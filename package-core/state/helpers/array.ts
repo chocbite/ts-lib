@@ -2,9 +2,7 @@ import { sync_resolve } from "#common";
 import { STATE_ARRAY_READ_KEY } from "./read_keys";
 import {
   ok,
-  OptionSome,
   ResultInferOk as RIO,
-  some,
 } from "#result";
 import { ros } from "../local";
 import { StateResult as SR, StateHelperSync, StateROS } from "../types";
@@ -322,10 +320,11 @@ export interface StateArrayHelperOptions extends StateHelperBaseOptions {}
 export interface StateArrayHelper<
   T extends any[],
   WT extends any[] = T,
-> extends StateHelperSync<SR<T>, WT, OptionSome<StateArrayRelated>> {}
+> extends StateHelperSync<SR<T>, WT>,
+    StateArrayRelated {}
 
 export class StateArrayHelperBase<T extends any[], WT extends any[]>
-  extends StateHelperBase<SR<T>, WT, OptionSome<StateArrayRelated>>
+  extends StateHelperBase<SR<T>, WT>
   implements StateArrayRelated
 {
   get [STATE_ARRAY_RELATED_KEY](): true {
@@ -358,9 +357,6 @@ export class StateArrayHelperBase<T extends any[], WT extends any[]>
     return ok(value);
   }
 
-  related(): OptionSome<StateArrayRelated> {
-    return some(this);
-  }
 }
 
 //##################################################################################################################################################

@@ -1,7 +1,6 @@
-import type { Option } from "#result";
 import {
   STATE_KEY,
-  type StateRelated,
+  type StateHelperAny,
   type State,
   type StateREA,
   type StateREAW,
@@ -15,37 +14,36 @@ import {
   type StateROSWS,
 } from "../types";
 
-type REL = Option<StateRelated>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateROSWS<T, L>,
-): sov is StateROSWS<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateRESWS<T, L>,
-): sov is StateRESWS<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateROSW<T, L>,
-): sov is StateROSW<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateRESW<T, L>,
-): sov is StateRESW<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateROAW<T, L>,
-): sov is StateROAW<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateREAW<T, L>,
-): sov is StateREAW<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateROS<T, L>,
-): sov is StateROS<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateRES<T, L>,
-): sov is StateRES<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateROA<T, L>,
-): sov is StateROA<T, L>;
-function state_of<T = never, L extends REL = Option<{}>>(
-  sov: NoInfer<T> | StateREA<T, L>,
-): sov is StateREA<T, L>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateROSWS<T, H>,
+): sov is StateROSWS<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateRESWS<T, H>,
+): sov is StateRESWS<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateROSW<T, H>,
+): sov is StateROSW<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateRESW<T, H>,
+): sov is StateRESW<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateROAW<T, H>,
+): sov is StateROAW<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateREAW<T, H>,
+): sov is StateREAW<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateROS<T, H>,
+): sov is StateROS<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateRES<T, H>,
+): sov is StateRES<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateROA<T, H>,
+): sov is StateROA<T, H>;
+function state_of<T = never, H extends StateHelperAny = StateHelperAny>(
+  sov: NoInfer<T> | StateREA<T, H>,
+): sov is StateREA<T, H>;
 function state_of(sov: unknown): sov is State<unknown, any>;
 function state_of(sov: unknown): boolean {
   return Boolean(sov && (sov as { [STATE_KEY]: boolean })[STATE_KEY]);

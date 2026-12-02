@@ -406,46 +406,46 @@ describe("Array Methods on Local State", async () => {
 describe("Array Helper", async () => {
   it("help creates helper", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2, 3])), true);
-    const related = s.related().unwrap();
+    const related = s.helper;
     expect(related).toBeDefined();
   });
 
   it("helper tracks length on push", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2])), true);
-    expect(s.related().unwrap().length.ok()).to.equal(2);
+    expect(s.helper.length.ok()).to.equal(2);
     s.array.push(3);
-    expect(s.related().unwrap().length.ok()).to.equal(3);
+    expect(s.helper.length.ok()).to.equal(3);
   });
 
   it("helper tracks length on pop", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2, 3])), true);
-    expect(s.related().unwrap().length.ok()).to.equal(3);
+    expect(s.helper.length.ok()).to.equal(3);
     s.array.pop();
-    expect(s.related().unwrap().length.ok()).to.equal(2);
+    expect(s.helper.length.ok()).to.equal(2);
   });
 
   it("helper tracks length on shift", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2, 3])), true);
-    expect(s.related().unwrap().length.ok()).to.equal(3);
+    expect(s.helper.length.ok()).to.equal(3);
     s.array.shift();
-    expect(s.related().unwrap().length.ok()).to.equal(2);
+    expect(s.helper.length.ok()).to.equal(2);
   });
 
   it("helper tracks length on splice", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1, 2, 3])), true);
-    expect(s.related().unwrap().length.ok()).to.equal(3);
+    expect(s.helper.length.ok()).to.equal(3);
     s.array.splice(0, 1, 10, 20);
-    expect(s.related().unwrap().length.ok()).to.equal(4);
+    expect(s.helper.length.ok()).to.equal(4);
   });
 
   it("is_related returns true for related helper", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1])), true);
-    expect(st.a.is_related(s.related().unwrap())).to.equal(true);
+    expect(st.a.is_related(s.helper)).to.equal(true);
   });
 
   it("is_helper returns true for helper", async () => {
     const s = st.rosw(st.a.help(ok<number[]>([1])), true);
-    expect(st.a.is_helper(s.related().unwrap())).to.equal(true);
+    expect(st.a.is_helper(s.helper)).to.equal(true);
   });
 
   it("is_related returns false for non-related", async () => {

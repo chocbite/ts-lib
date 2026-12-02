@@ -12,7 +12,6 @@ import {
   err_nice,
   NiceError,
   ok,
-  type Option,
   type ResultNice,
 } from "@chocbite/ts-lib/result";
 import {
@@ -58,7 +57,7 @@ export abstract class FormElement extends Base {
 
 /**Inputs of form value elements, loosely typed as the elements are generic in their value*/
 const FORM_VALUE = {
-  value: input_key<StateOrValREA<any, Option<{}>>>(),
+  value: input_key<StateOrValREA<any>>(),
   description: input_key<StateOrVal<string>>(),
 };
 
@@ -70,7 +69,7 @@ export interface FormValueOptions<T> extends BaseOptions {
    * a read only state is only shown, a change by the user is refused with a warning
    * Not given, the element starts without a value and keeps it itself
    * An error of the state shows as a fault of the element, and makes get_value an error while it lasts*/
-  value?: StateOrValREA<T, Option<{}>>;
+  value?: StateOrValREA<T>;
   /**Longer description of what the element does, shown as a tooltip*/
   description?: StateOrVal<string>;
 }
@@ -115,9 +114,8 @@ export abstract class FormValue<
     const value = options.value;
     if (value === undefined) return this;
     const from_state = state.is.state_of(value);
-    //Related first, so the first value is shown with them, like decimals
-    const related = from_state ? value.related() : undefined;
-    this.state_related(related?.some ? related.value : {});
+    //The related states of the helper first, so the first value is shown with them, like decimals
+    this.state_related((from_state ? value.helper : undefined) ?? {});
     this.set_input(FORM_VALUE.value, value, (result) => {
       //The key is loosely typed, the value can be an error
       //The error itself is shown by the fault icon of Base
@@ -148,9 +146,9 @@ export abstract class FormValue<
   }
 
   /**The state the value comes from, undefined for an initial value or a value the element keeps itself*/
-  protected get _state(): State<T, Option<{}>> | undefined {
+  protected get _state(): State<T> | undefined {
     return this.input_state(FORM_VALUE.value) as
-      State<T, Option<{}>> | undefined;
+      State<T> | undefined;
   }
 
 

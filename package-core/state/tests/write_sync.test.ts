@@ -182,7 +182,7 @@ describe("Helpers of states that write synchronously", function () {
     const items = st.rosws(st.a.help(ok([1, 2])));
     expect(items.write_sync(st.a.write.push(3))).toEqual(ok(undefined));
     expect(items.ok()).toEqual([1, 2, 3]);
-    expect(items.related().unwrap().length.ok()).toBe(3);
+    expect(items.helper.length.ok()).toBe(3);
     const flag = st.rosws(st.b.help(ok(false)));
     expect(flag.write_sync(true)).toEqual(ok(undefined));
   });

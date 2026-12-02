@@ -1,5 +1,5 @@
 import { sync_resolve } from "#common";
-import { ok, OptionSome, some } from "#result";
+import { ok } from "#result";
 import type { StateResult as SR, StateHelperSync } from "../types";
 import {
   StateInit as Init,
@@ -18,11 +18,12 @@ export interface StateBoolRelated extends StateRelatedBase {
 export interface StateBoolHelperOptions extends StateHelperBaseOptions {}
 
 export interface StateBoolHelper
-  extends StateHelperBase<SR<boolean>, boolean, OptionSome<StateBoolRelated>>,
-    StateHelperSync<SR<boolean>, boolean, OptionSome<StateBoolRelated>> {}
+  extends StateHelperBase<SR<boolean>, boolean>,
+    StateHelperSync<SR<boolean>, boolean>,
+    StateBoolRelated {}
 
 export class StateBoolHelperBase
-  extends StateHelperBase<SR<boolean>, boolean, OptionSome<StateBoolRelated>>
+  extends StateHelperBase<SR<boolean>, boolean>
   implements StateBoolRelated
 {
   get [STATE_BOOL_RELATED_KEY](): true {
@@ -48,9 +49,6 @@ export class StateBoolHelperBase
     return ok(value);
   }
 
-  related(): OptionSome<StateBoolRelated> {
-    return some(this);
-  }
 }
 
 export const BOOL = {

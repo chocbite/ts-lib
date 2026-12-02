@@ -1,5 +1,5 @@
 import state_ui, { type StateUIArrayIndex } from "#state_ui";
-import type { Option, ResultNice } from "@chocbite/ts-lib/result";
+import type { ResultNice } from "@chocbite/ts-lib/result";
 import type { StateOrValREA } from "@chocbite/ts-lib/state";
 import { Base, type BaseOptions } from "./base";
 import { define_element } from "./define_element";
@@ -7,14 +7,14 @@ import { CREATE, input_key } from "./input";
 
 /**Inputs of the loop, loosely typed as the loop is generic in its values*/
 const LOOP = {
-  array: input_key<StateOrValREA<readonly any[], Option<{}>>>(),
+  array: input_key<StateOrValREA<readonly any[]>>(),
 };
 
 /**Options of a loop with values T*/
 export interface LoopOptions<T> extends BaseOptions {
   /**Values with a child node each, an array state reuses the nodes of the values its changes keep
    * An error keeps the nodes of the last values, the fault icon explains it*/
-  array?: StateOrValREA<readonly T[], Option<{}>>;
+  array?: StateOrValREA<readonly T[]>;
 }
 
 /**Options of a loop given at creation, they never change*/

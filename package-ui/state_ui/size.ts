@@ -1,5 +1,5 @@
 import { sync_resolve } from "@chocbite/ts-lib/common";
-import { err_nice, none, ok, type OptionNone, type ResultNice, type ResultOk } from "@chocbite/ts-lib/result";
+import { err_nice, ok, type ResultNice, type ResultOk } from "@chocbite/ts-lib/result";
 import { state, type StateROS } from "@chocbite/ts-lib/state";
 
 /**Width and height of an element as read only states, in px*/
@@ -11,7 +11,7 @@ export interface StateUISize {
 }
 
 /**One dimension of the size of an element, observing the element while it or the other dimension has subscribers*/
-class SizeState extends state.class<ResultOk<number>, OptionNone> {
+class SizeState extends state.class<ResultOk<number>, undefined> {
   #value = ok(0);
   readonly #sizes: ElementSizes;
   constructor(sizes: ElementSizes) {
@@ -48,9 +48,6 @@ class SizeState extends state.class<ResultOk<number>, OptionNone> {
   }
   ok(): number {
     return this.#value.value;
-  }
-  related(): OptionNone {
-    return none();
   }
   get writable(): false {
     return false;

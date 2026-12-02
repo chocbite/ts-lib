@@ -1,10 +1,7 @@
 import { sync_resolve } from "#common";
 import {
   type NiceError,
-  none,
   ok,
-  Option,
-  OptionNone,
   ResultInferOk,
   ResultOk,
   err_nice,
@@ -17,7 +14,7 @@ import {
   StateResult as SR,
   STATE_KEY,
   STATE_STRUCTURE_KEY,
-  StateRelated,
+  type StateHelperAny,
   type State,
   type StateBase as Base,
   type StateStructureSub,
@@ -118,8 +115,8 @@ export function gate_closed_sync(gate: State<boolean> | undefined): SR<never> | 
 
 export abstract class StateBase<
   RRT extends SR<any>,
-  REL extends Option<StateRelated>,
-> implements Base<RRT, REL> {
+  HEL extends StateHelperAny,
+> implements Base<RRT, HEL> {
   get [STATE_KEY](): true {
     return true;
   }
@@ -171,7 +168,10 @@ export abstract class StateBase<
   abstract readonly rok: boolean;
   ok?(): ResultInferOk<RRT>;
 
-  abstract related(): REL;
+  /**The helper of the state, undefined for a state without one, states with a helper give it here*/
+  get helper(): HEL {
+    return undefined as HEL;
+  }
 
   /**Created on the first subscriber, an empty Set is about half the memory of a state, and most states are never subscribed*/
   #subscribers?: Set<StateSub<RRT>>;
@@ -261,9 +261,9 @@ export abstract class StateBase<
     return gate_closed_sync(this.#write_enabled);
   }
 
-  #read_only?: StateReadOnly<RRT, REL>;
+  #read_only?: StateReadOnly<RRT, HEL>;
   /**Returns the read only view of this state, created on first use*/
-  protected read_only_view(): StateReadOnly<RRT, REL> {
+  protected read_only_view(): StateReadOnly<RRT, HEL> {
     return (this.#read_only ??= new StateReadOnly(this));
   }
 
@@ -349,10 +349,10 @@ export abstract class StateBase<
  * Subscribers are added to the state itself, so the view keeps no state of its own*/
 export class StateReadOnly<
   RRT extends SR<any>,
-  REL extends Option<StateRelated>,
-> implements Base<RRT, REL> {
-  readonly #state: StateBase<RRT, REL>;
-  constructor(state: StateBase<RRT, REL>) {
+  HEL extends StateHelperAny,
+> implements Base<RRT, HEL> {
+  readonly #state: StateBase<RRT, HEL>;
+  constructor(state: StateBase<RRT, HEL>) {
     this.#state = state;
   }
 
@@ -393,8 +393,8 @@ export class StateReadOnly<
   ok(): ResultInferOk<RRT> {
     return this.#state.ok!();
   }
-  related(): REL {
-    return this.#state.related();
+  get helper(): HEL {
+    return this.#state.helper;
   }
   sub<F extends StateSub<any>>(func: F, update?: boolean): F {
     return this.#state.sub(func, update);
@@ -440,7 +440,7 @@ export class StateReadOnly<
 }
 
 /**State that is always false, the write gate of states that can never be written*/
-class StateFalse extends StateBase<ResultOk<boolean>, OptionNone> {
+class StateFalse extends StateBase<ResultOk<boolean>, undefined> {
   readonly #value = ok(false);
   read(): PromiseLike<ResultOk<boolean>> {
     return sync_resolve(this.#value);
@@ -456,9 +456,6 @@ class StateFalse extends StateBase<ResultOk<boolean>, OptionNone> {
   }
   ok(): boolean {
     return false;
-  }
-  related(): OptionNone {
-    return none();
   }
   get writable(): false {
     return false;

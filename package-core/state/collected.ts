@@ -1,8 +1,6 @@
 import { sync_reject, sync_resolve } from "#common";
 import {
-  none,
   ok,
-  OptionNone,
   ResultInferOk as RIOK,
   type ResultOk,
   err_nice,
@@ -98,7 +96,7 @@ interface Owner<T, IN extends State<any>[], RRT extends SR<T>> {
 export type StateCollectedROS<
   T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-> = StateROS<T, OptionNone> &
+> = StateROS<T, undefined> &
   Owner<T, IN, ResultOk<T>> & {
     get read_only(): StateROS<T, any>;
   };
@@ -106,7 +104,7 @@ export type StateCollectedROS<
 export type StateCollectedROA<
   T,
   IN extends [State<any>, ...State<any>[]],
-> = StateROA<T, OptionNone> &
+> = StateROA<T, undefined> &
   Owner<T, IN, ResultOk<T>> & {
     get read_only(): StateROA<T, any>;
   };
@@ -114,14 +112,14 @@ export type StateCollectedROA<
 export type StateCollectedRES<
   T,
   IN extends StateRES<any>[],
-> = StateRES<T, OptionNone> &
+> = StateRES<T, undefined> &
   Owner<T, IN, SR<T>> & {
     get read_only(): StateRES<T, any>;
   };
 
 export type StateCollectedREA<T, IN extends State<any>[]> = StateREA<
   T,
-  OptionNone
+  undefined
 > &
   Owner<T, IN, SR<T>> & {
     get read_only(): StateREA<T, any>;
@@ -135,7 +133,7 @@ interface WriteOwner {
 export type StateCollectedROSW<
   T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-> = StateROSW<T, OptionNone> &
+> = StateROSW<T, undefined> &
   Owner<T, IN, ResultOk<T>> &
   WriteOwner & {
     get read_only(): StateROS<T, any>;
@@ -148,14 +146,14 @@ interface WriteOwnerSync {
 export type StateCollectedROSWS<
   T,
   IN extends [StateRES<any>, ...StateRES<any>[]],
-> = StateROSWS<T, OptionNone> &
+> = StateROSWS<T, undefined> &
   Owner<T, IN, ResultOk<T>> &
   WriteOwnerSync & {
     get read_only(): StateROS<T, any>;
   };
 export type StateCollectedRESWS<T, IN extends StateRES<any>[]> = StateRESWS<
   T,
-  OptionNone
+  undefined
 > &
   Owner<T, IN, SR<T>> &
   WriteOwnerSync & {
@@ -164,14 +162,14 @@ export type StateCollectedRESWS<T, IN extends StateRES<any>[]> = StateRESWS<
 export type StateCollectedROAW<
   T,
   IN extends [State<any>, ...State<any>[]],
-> = StateROAW<T, OptionNone> &
+> = StateROAW<T, undefined> &
   Owner<T, IN, ResultOk<T>> &
   WriteOwner & {
     get read_only(): StateROA<T, any>;
   };
 export type StateCollectedRESW<T, IN extends StateRES<any>[]> = StateRESW<
   T,
-  OptionNone
+  undefined
 > &
   Owner<T, IN, SR<T>> &
   WriteOwner & {
@@ -179,7 +177,7 @@ export type StateCollectedRESW<T, IN extends StateRES<any>[]> = StateRESW<
   };
 export type StateCollectedREAW<T, IN extends State<any>[]> = StateREAW<
   T,
-  OptionNone
+  undefined
 > &
   Owner<T, IN, SR<T>> &
   WriteOwner & {
@@ -247,7 +245,7 @@ function ok_values<IN extends State<any>[], T>(
 type W<T> = StateWriteType<T>;
 
 export class RXX<T, IN extends State<any>[], RRT extends SR<T>>
-  extends StateBase<RRT, OptionNone>
+  extends StateBase<RRT, undefined>
   implements Owner<T, IN, RRT>
 {
   constructor(
@@ -503,9 +501,6 @@ export class RXX<T, IN extends State<any>[], RRT extends SR<T>>
   }
   ok(): RIOK<RRT> {
     return (this.get() as ResultOk<RIOK<RRT>>).value;
-  }
-  related(): OptionNone {
-    return none();
   }
 
   //#Writer Context

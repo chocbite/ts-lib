@@ -1,5 +1,5 @@
 import { sleep } from "#common";
-import { err, err_nice, NiceError, ok, type Option, type Result } from "#result";
+import { err, err_nice, NiceError, ok, type Result } from "#result";
 import safe, { fetch_status_safe, fetch_text_safe } from "#safe";
 import state, {
   type State,
@@ -1222,8 +1222,8 @@ describe("make_fetch_parser tuples", () => {
   it("types the positions as states of their values", () => {
     const { parsed } = parser_from({ point: ["nw", "s"] }, { point: [1, "a"] });
 
-    expectTypeOf(parsed.point[0]).toEqualTypeOf<StateREAW<number, Option<{}>>>();
-    expectTypeOf(parsed.point[1]).toEqualTypeOf<StateREA<string, Option<{}>>>();
+    expectTypeOf(parsed.point[0]).toEqualTypeOf<StateREAW<number>>();
+    expectTypeOf(parsed.point[1]).toEqualTypeOf<StateREA<string>>();
   });
 
   it("writes a writable position addressed by index", async () => {

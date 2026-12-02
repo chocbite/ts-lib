@@ -127,19 +127,18 @@ describe("Enum multi helper limit", () => {
 describe("Enum multi helper related", () => {
   it("gives the list, min and max", async () => {
     const state = colors([], { min: 1, max: 2 });
-    const related = state.related().unwrap();
+    const related = state.helper;
     expect((await related.list.read()).unwrap()).toBe(LIST);
     expect((await related.min!.read()).unwrap()).toBe(1);
     expect((await related.max!.read()).unwrap()).toBe(2);
-    expectTypeOf(related).toEqualTypeOf<StateEnumMultiRelated<typeof LIST>>();
+    expectTypeOf(related).toExtend<StateEnumMultiRelated<typeof LIST>>();
   });
 
   it("is told apart from the related of a single enum", () => {
-    const multi = colors([]).related().unwrap();
+    const multi = colors([]).helper;
     const single = st
       .rosw(st.e.help(ok<Color>(Color.Red), { list: st.ok(LIST) }), true)
-      .related()
-      .unwrap();
+      .helper;
     expect(st.e.is_multi_related(multi)).toBe(true);
     expect(st.e.is_related(multi)).toBe(false);
     expect(st.e.is_multi_related(single)).toBe(false);

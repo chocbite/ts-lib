@@ -1,5 +1,5 @@
 import { theme_init } from "#theme";
-import { err, ok, type Option, NiceError } from "@chocbite/ts-lib/result";
+import { err, ok, NiceError } from "@chocbite/ts-lib/result";
 import {
   state,
   STATE_ARRAY_WRITE_KEY,
@@ -20,7 +20,7 @@ afterEach(() => {
   document.body.replaceChildren();
 });
 
-type Rows = StateROSW<Node[], Option<{}>>;
+type Rows = StateROSW<Node[]>;
 
 interface Node {
   id: number;

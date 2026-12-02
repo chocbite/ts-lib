@@ -1,5 +1,5 @@
 import { Base, define_element } from "#base";
-import type { NiceError, Option } from "@chocbite/ts-lib/result";
+import type { NiceError } from "@chocbite/ts-lib/result";
 import { state, type State, type StateREAW } from "@chocbite/ts-lib/state";
 import "./drag.scss";
 import type { ListWarn } from "./warn";
@@ -33,7 +33,7 @@ export interface ListMovableRow extends HTMLElement {
 }
 
 type AnyRow = ListMovableRow;
-type Rows = StateREAW<unknown[], Option<{}>>;
+type Rows = StateREAW<unknown[]>;
 
 /**Lists that rows can be dragged between, rows are given from one list to another of the same group
  * The type is checked both ways, so only lists with exactly the same row type can join */

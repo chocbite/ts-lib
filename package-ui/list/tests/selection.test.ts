@@ -1,6 +1,6 @@
 import ctm from "#context_menu";
 import { theme_init } from "#theme";
-import { err, ok, some, type Option, NiceError } from "@chocbite/ts-lib/result";
+import { err, ok, some, NiceError } from "@chocbite/ts-lib/result";
 import {
   state,
   STATE_ARRAY_WRITE_KEY,
@@ -46,14 +46,14 @@ const item = (id: number, sub?: Item[]): Item => ({
 /**Selection state bound to each list made by create */
 const bound = new WeakMap<
   HTMLElement,
-  StateROSW<number[], Option<{}>>
+  StateROSW<number[]>
 >();
 
 function create(
   rows: Item[] | State<Item[]>,
   selection: Partial<ListSelectionOptions<Item, number>> = {},
   sub_rows = false,
-  selection_state: StateROSW<number[], Option<{}>> = state.ok_w<
+  selection_state: StateROSW<number[]> = state.ok_w<
     number[]
   >([]),
 ) {

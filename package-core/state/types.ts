@@ -1,7 +1,6 @@
 import {
   ResultInferOk,
   type NiceError,
-  type Option,
   type ResultNice,
   type ResultOk,
 } from "#result";
@@ -135,12 +134,9 @@ export type StateInferType<S extends State<any>> =
 
 export type StateInferSub<S extends State<any>> = StateSub<StateInferResult<S>>;
 
-export interface StateRelated {}
-
-/**Map of values or states related to a state */
-export interface StateHelper<RRT, WT, REL extends StateRelated> {
-  /**Returns data related to the state */
-  related(): REL;
+/**The helper of a state, it checks and limits the values written to the state, and holds what belongs to its values, like the limits of a number.
+ * A state gives its helper as helper, see StateBase*/
+export interface StateHelper<RRT, WT> {
   /**Limits given value to valid range if possible or error reason if not possible */
   limit(value: WT): PromiseLike<StateResult<WT>>;
   /**Checks if the value is valid and returns reason for invalidity */
@@ -151,20 +147,15 @@ export interface StateHelper<RRT, WT, REL extends StateRelated> {
 
 /**A helper that can also check and limit synchronously, which the helper of a state with sync writes must be.
  * The number, string and enum helpers are when every state in their options is a sync state*/
-export interface StateHelperSync<
-  RRT,
-  WT,
-  REL extends StateRelated,
-> extends StateHelper<RRT, WT, REL> {
+export interface StateHelperSync<RRT, WT> extends StateHelper<RRT, WT> {
   /**Limits given value to valid range if possible or error reason if not possible */
   limit_sync(value: WT): StateResult<WT>;
   /**Checks if the value is valid and returns reason for invalidity */
   check_sync(value: WT): StateResult<WT>;
 }
 
-export type HelperRelated<HEL extends StateHelper<any, any, any>> = ReturnType<
-  HEL["related"]
->;
+/**What the helper of a state can be, any helper, or undefined for a state without one*/
+export type StateHelperAny = StateHelper<any, any> | undefined;
 
 //###########################################################################################################################################################
 //###########################################################################################################################################################
@@ -221,7 +212,7 @@ export type StateWriteOf<RRT extends StateResult<any>> = StateWriteType<
 
 export interface StateBase<
   RRT extends StateResult<any>,
-  REL extends Option<StateRelated>,
+  HEL extends StateHelperAny,
 > {
   [STATE_KEY]: true;
 
@@ -267,8 +258,9 @@ export interface StateBase<
     func: F,
   ): NoInfer<F>;
 
-  /**This returns related states if any*/
-  related(): REL;
+  /**The helper of the state, which checks and limits what is written and holds what belongs to its values, like the limits of a number.
+   * undefined for a state without one, like proxies and collected states*/
+  readonly helper: HEL;
 
   /**Returns if the state is being used */
   in_use(): this | undefined;
@@ -484,26 +476,26 @@ type NestedKind<K, R> = [
         : false
     : false,
 ];
-/**The state type of a kind given as [sync, ok, writable, sync writes]*/
+/**The state type of a kind given as [sync, ok, writable, sync writes], without a helper, like nested states*/
 type StateOfFlags<F, T> = F extends [true, true, true, true]
-  ? StateROSWS<T>
+  ? StateROSWS<T, undefined>
   : F extends [true, false, true, true]
-    ? StateRESWS<T>
+    ? StateRESWS<T, undefined>
     : F extends [true, true, true, boolean]
-      ? StateROSW<T>
+      ? StateROSW<T, undefined>
       : F extends [true, false, true, boolean]
-        ? StateRESW<T>
+        ? StateRESW<T, undefined>
         : F extends [false, true, true, boolean]
-          ? StateROAW<T>
+          ? StateROAW<T, undefined>
           : F extends [false, false, true, boolean]
-            ? StateREAW<T>
+            ? StateREAW<T, undefined>
             : F extends [true, true, false, boolean]
-              ? StateROS<T>
+              ? StateROS<T, undefined>
               : F extends [true, false, false, boolean]
-                ? StateRES<T>
+                ? StateRES<T, undefined>
                 : F extends [false, true, false, boolean]
-                  ? StateROA<T>
-                  : StateREA<T>;
+                  ? StateROA<T, undefined>
+                  : StateREA<T, undefined>;
 /**The state nested gives*/
 type Nested<S, R> = StateOfFlags<
   NestedKind<KindOf<S>, R>,
@@ -619,24 +611,24 @@ interface WriteProxyMethods<RT> {
   >;
 }
 
-interface REA<T, REL extends Option<StateRelated>>
-  extends StateBase<StateResult<T>, REL>, ProxyMethods<T> {
+interface REA<T, HEL extends StateHelperAny>
+  extends StateBase<StateResult<T>, HEL>, ProxyMethods<T> {
   readonly rsync: false;
   readonly rok: false;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface ROA<T, REL extends Option<StateRelated>>
-  extends StateBase<ResultOk<T>, REL>, ProxyMethods<T> {
+interface ROA<T, HEL extends StateHelperAny>
+  extends StateBase<ResultOk<T>, HEL>, ProxyMethods<T> {
   readonly rsync: false;
   readonly rok: true;
   readonly writable: false;
   readonly wsync: false;
 }
 
-interface RES<T, REL extends Option<StateRelated>>
-  extends StateBase<StateResult<T>, REL>, ProxyMethods<T> {
+interface RES<T, HEL extends StateHelperAny>
+  extends StateBase<StateResult<T>, HEL>, ProxyMethods<T> {
   readonly rsync: true;
   get(): StateResult<T>;
   readonly rok: false;
@@ -644,8 +636,8 @@ interface RES<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface ROS<T, REL extends Option<StateRelated>>
-  extends StateBase<ResultOk<T>, REL>, ProxyMethods<T> {
+interface ROS<T, HEL extends StateHelperAny>
+  extends StateBase<ResultOk<T>, HEL>, ProxyMethods<T> {
   readonly rsync: true;
   get(): ResultOk<T>;
   readonly rok: true;
@@ -654,9 +646,9 @@ interface ROS<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface REAW<T, REL extends Option<StateRelated>>
+interface REAW<T, HEL extends StateHelperAny>
   extends
-    StateBase<StateResult<T>, REL>,
+    StateBase<StateResult<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: false;
@@ -672,9 +664,9 @@ interface REAW<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface ROAW<T, REL extends Option<StateRelated>>
+interface ROAW<T, HEL extends StateHelperAny>
   extends
-    StateBase<ResultOk<T>, REL>,
+    StateBase<ResultOk<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: false;
@@ -690,9 +682,9 @@ interface ROAW<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface RESW<T, REL extends Option<StateRelated>>
+interface RESW<T, HEL extends StateHelperAny>
   extends
-    StateBase<StateResult<T>, REL>,
+    StateBase<StateResult<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: true;
@@ -709,9 +701,9 @@ interface RESW<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface ROSW<T, REL extends Option<StateRelated>>
+interface ROSW<T, HEL extends StateHelperAny>
   extends
-    StateBase<ResultOk<T>, REL>,
+    StateBase<ResultOk<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: true;
@@ -729,9 +721,9 @@ interface ROSW<T, REL extends Option<StateRelated>>
   readonly wsync: false;
 }
 
-interface RESWS<T, REL extends Option<StateRelated>>
+interface RESWS<T, HEL extends StateHelperAny>
   extends
-    StateBase<StateResult<T>, REL>,
+    StateBase<StateResult<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: true;
@@ -752,9 +744,9 @@ interface RESWS<T, REL extends Option<StateRelated>>
   check_sync(value: StateWriteType<T>): StateResult<StateWriteType<T>>;
 }
 
-interface ROSWS<T, REL extends Option<StateRelated>>
+interface ROSWS<T, HEL extends StateHelperAny>
   extends
-    StateBase<ResultOk<T>, REL>,
+    StateBase<ResultOk<T>, HEL>,
     ProxyMethods<T>,
     WriteProxyMethods<T> {
   readonly rsync: true;
@@ -785,66 +777,66 @@ interface ROSWS<T, REL extends Option<StateRelated>>
 //        |_|     |_|  |_|    |______|_____/
 //A state is written with its value type, see StateWriteType
 
-export type State<T, REL extends Option<StateRelated> = Option<{}>> =
-  | StateREA<T, REL>
-  | StateROA<T, REL>
-  | StateRES<T, REL>
-  | StateROS<T, REL>
-  | StateREAW<T, REL>
-  | StateROAW<T, REL>
-  | StateRESW<T, REL>
-  | StateROSW<T, REL>;
+export type State<T, HEL extends StateHelperAny = StateHelperAny> =
+  | StateREA<T, HEL>
+  | StateROA<T, HEL>
+  | StateRES<T, HEL>
+  | StateROS<T, HEL>
+  | StateREAW<T, HEL>
+  | StateROAW<T, HEL>
+  | StateRESW<T, HEL>
+  | StateROSW<T, HEL>;
 
-export type StateREA<T, REL extends Option<StateRelated> = Option<{}>> =
-  | REA<T, REL>
-  | StateREAW<T, REL>
-  | StateROA<T, REL>
-  | StateROS<T, REL>
-  | StateRES<T, REL>;
+export type StateREA<T, HEL extends StateHelperAny = StateHelperAny> =
+  | REA<T, HEL>
+  | StateREAW<T, HEL>
+  | StateROA<T, HEL>
+  | StateROS<T, HEL>
+  | StateRES<T, HEL>;
 
-export type StateROA<T, REL extends Option<StateRelated> = Option<{}>> =
-  | ROA<T, REL>
-  | StateROAW<T, REL>
-  | StateROS<T, REL>;
+export type StateROA<T, HEL extends StateHelperAny = StateHelperAny> =
+  | ROA<T, HEL>
+  | StateROAW<T, HEL>
+  | StateROS<T, HEL>;
 
-export type StateRES<T, REL extends Option<StateRelated> = Option<{}>> =
-  | RES<T, REL>
-  | StateRESW<T, REL>
-  | StateROS<T, REL>;
+export type StateRES<T, HEL extends StateHelperAny = StateHelperAny> =
+  | RES<T, HEL>
+  | StateRESW<T, HEL>
+  | StateROS<T, HEL>;
 
-export type StateROS<T, REL extends Option<StateRelated> = Option<{}>> =
-  | ROS<T, REL>
-  | StateROSW<T, REL>;
+export type StateROS<T, HEL extends StateHelperAny = StateHelperAny> =
+  | ROS<T, HEL>
+  | StateROSW<T, HEL>;
 
-export type StateREAW<T, REL extends Option<StateRelated> = Option<{}>> =
-  | REAW<T, REL>
-  | StateROAW<T, REL>
-  | StateROSW<T, REL>
-  | StateRESW<T, REL>;
+export type StateREAW<T, HEL extends StateHelperAny = StateHelperAny> =
+  | REAW<T, HEL>
+  | StateROAW<T, HEL>
+  | StateROSW<T, HEL>
+  | StateRESW<T, HEL>;
 
-export type StateROAW<T, REL extends Option<StateRelated> = Option<{}>> =
-  | ROAW<T, REL>
-  | StateROSW<T, REL>;
+export type StateROAW<T, HEL extends StateHelperAny = StateHelperAny> =
+  | ROAW<T, HEL>
+  | StateROSW<T, HEL>;
 
-export type StateRESW<T, REL extends Option<StateRelated> = Option<{}>> =
-  | RESW<T, REL>
-  | StateROSW<T, REL>
-  | StateRESWS<T, REL>;
+export type StateRESW<T, HEL extends StateHelperAny = StateHelperAny> =
+  | RESW<T, HEL>
+  | StateROSW<T, HEL>
+  | StateRESWS<T, HEL>;
 
-export type StateROSW<T, REL extends Option<StateRelated> = Option<{}>> =
-  | ROSW<T, REL>
-  | StateROSWS<T, REL>;
+export type StateROSW<T, HEL extends StateHelperAny = StateHelperAny> =
+  | ROSW<T, HEL>
+  | StateROSWS<T, HEL>;
 
 /**A writable sync state that writes synchronously, see write_sync, its write gate is a sync state*/
-export type StateRESWS<T, REL extends Option<StateRelated> = Option<{}>> =
-  | RESWS<T, REL>
-  | StateROSWS<T, REL>;
+export type StateRESWS<T, HEL extends StateHelperAny = StateHelperAny> =
+  | RESWS<T, HEL>
+  | StateROSWS<T, HEL>;
 
 /**A writable sync ok state that writes synchronously, see write_sync, its write gate is a sync state*/
 export type StateROSWS<
   T,
-  REL extends Option<StateRelated> = Option<{}>,
-> = ROSWS<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+> = ROSWS<T, HEL>;
 
 //###########################################################################################################################################################
 //       _____ _______    _______ ______    ____  _____   __      __     _
@@ -857,48 +849,48 @@ export type StateROSWS<
 //The value type must not itself be a state, as it could not be told apart from the state
 
 /**An initial value or any state */
-export type StateOrVal<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrVal<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | State<T, REL>;
+  | State<T, HEL>;
 /**An initial value or an async errorable state */
-export type StateOrValREA<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValREA<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateREA<T, REL>;
+  | StateREA<T, HEL>;
 /**An initial value or an async ok state */
-export type StateOrValROA<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValROA<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateROA<T, REL>;
+  | StateROA<T, HEL>;
 /**An initial value or a sync errorable state */
-export type StateOrValRES<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValRES<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateRES<T, REL>;
+  | StateRES<T, HEL>;
 /**An initial value or a sync ok state */
-export type StateOrValROS<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValROS<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateROS<T, REL>;
+  | StateROS<T, HEL>;
 /**An initial value or a writable async errorable state */
-export type StateOrValREAW<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValREAW<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateREAW<T, REL>;
+  | StateREAW<T, HEL>;
 /**An initial value or a writable async ok state */
-export type StateOrValROAW<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValROAW<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateROAW<T, REL>;
+  | StateROAW<T, HEL>;
 /**An initial value or a writable sync errorable state */
-export type StateOrValRESW<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValRESW<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateRESW<T, REL>;
+  | StateRESW<T, HEL>;
 /**An initial value or a writable sync errorable state that writes synchronously */
 export type StateOrValRESWS<
   T,
-  REL extends Option<StateRelated> = Option<{}>,
-> = T | StateRESWS<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+> = T | StateRESWS<T, HEL>;
 /**An initial value or a writable sync ok state that writes synchronously */
 export type StateOrValROSWS<
   T,
-  REL extends Option<StateRelated> = Option<{}>,
-> = T | StateROSWS<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+> = T | StateROSWS<T, HEL>;
 /**An initial value or a writable sync ok state */
-export type StateOrValROSW<T, REL extends Option<StateRelated> = Option<{}>> =
+export type StateOrValROSW<T, HEL extends StateHelperAny = StateHelperAny> =
   | T
-  | StateROSW<T, REL>;
+  | StateROSW<T, HEL>;

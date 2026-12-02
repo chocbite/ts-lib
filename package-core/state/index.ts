@@ -270,6 +270,8 @@ export type {
   StateROS,
   StateROSW,
   StateROSWS,
+  StateHelper,
+  StateHelperAny,
   StateHelperSync,
   StateStructureKey,
   StateStructurePath,

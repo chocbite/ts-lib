@@ -1,9 +1,7 @@
 import { sync_resolve } from "#common";
 import {
   err_nice,
-  none,
   ok,
-  OptionNone,
   ResultInferOk,
   ResultOk,
 } from "#result";
@@ -84,7 +82,7 @@ interface Owner<S, ROUT, RROUT extends SR<ROUT>> {
   set_transform_read(transform: (value: SourceResult<S>) => RROUT): void;
   /**Changes how the proxy writes, see StateProxyWrite, undefined writes to the source as it is*/
   set_write(write: StateProxyWrite<S, StateWriteOf<RROUT>> | undefined): void;
-  readonly state: State<ROUT, OptionNone>;
+  readonly state: State<ROUT, undefined>;
 }
 
 /**Owner of a proxy that writes synchronously, its write form must be sync too*/
@@ -100,100 +98,100 @@ export type StateProxyROSWS<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateROSWS<ROUT, OptionNone> &
+> = StateROSWS<ROUT, undefined> &
   OwnerSync<S, ROUT, ResultOk<ROUT>> & {
-    readonly read_only: StateROS<ROUT, OptionNone>;
-    readonly read_write: StateROSWS<ROUT, OptionNone>;
+    readonly read_only: StateROS<ROUT, undefined>;
+    readonly read_write: StateROSWS<ROUT, undefined>;
   };
 
 export type StateProxyRESWS<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateRESWS<ROUT, OptionNone> &
+> = StateRESWS<ROUT, undefined> &
   OwnerSync<S, ROUT, SR<ROUT>> & {
-    readonly read_only: StateRES<ROUT, OptionNone>;
-    readonly read_write: StateRESWS<ROUT, OptionNone>;
+    readonly read_only: StateRES<ROUT, undefined>;
+    readonly read_write: StateRESWS<ROUT, undefined>;
   };
 
 export type StateProxyROA<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateROA<ROUT, OptionNone> &
+> = StateROA<ROUT, undefined> &
   Owner<S, ROUT, ResultOk<ROUT>> & {
-    readonly read_only: StateROA<ROUT, OptionNone>;
-    readonly read_write?: StateROAW<ROUT, OptionNone>;
+    readonly read_only: StateROA<ROUT, undefined>;
+    readonly read_write?: StateROAW<ROUT, undefined>;
   };
 
 export type StateProxyROAW<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateROAW<ROUT, OptionNone> &
+> = StateROAW<ROUT, undefined> &
   Owner<S, ROUT, ResultOk<ROUT>> & {
-    readonly read_only: StateROA<ROUT, OptionNone>;
-    readonly read_write: StateROAW<ROUT, OptionNone>;
+    readonly read_only: StateROA<ROUT, undefined>;
+    readonly read_write: StateROAW<ROUT, undefined>;
   };
 
 export type StateProxyROS<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateROS<ROUT, OptionNone> &
+> = StateROS<ROUT, undefined> &
   Owner<S, ROUT, ResultOk<ROUT>> & {
-    readonly read_only: StateROS<ROUT, OptionNone>;
-    readonly read_write?: StateROSW<ROUT, OptionNone>;
+    readonly read_only: StateROS<ROUT, undefined>;
+    readonly read_write?: StateROSW<ROUT, undefined>;
   };
 
 export type StateProxyROSW<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateROSW<ROUT, OptionNone> &
+> = StateROSW<ROUT, undefined> &
   Owner<S, ROUT, ResultOk<ROUT>> & {
-    readonly read_only: StateROS<ROUT, OptionNone>;
-    readonly read_write: StateROSW<ROUT, OptionNone>;
+    readonly read_only: StateROS<ROUT, undefined>;
+    readonly read_write: StateROSW<ROUT, undefined>;
   };
 
 export type StateProxyREA<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateREA<ROUT, OptionNone> &
+> = StateREA<ROUT, undefined> &
   Owner<S, ROUT, SR<ROUT>> & {
-    readonly read_only: StateREA<ROUT, OptionNone>;
-    readonly read_write?: StateREAW<ROUT, OptionNone>;
+    readonly read_only: StateREA<ROUT, undefined>;
+    readonly read_write?: StateREAW<ROUT, undefined>;
   };
 
 export type StateProxyREAW<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateREAW<ROUT, OptionNone> &
+> = StateREAW<ROUT, undefined> &
   Owner<S, ROUT, SR<ROUT>> & {
-    readonly read_only: StateREA<ROUT, OptionNone>;
-    readonly read_write: StateREAW<ROUT, OptionNone>;
+    readonly read_only: StateREA<ROUT, undefined>;
+    readonly read_write: StateREAW<ROUT, undefined>;
   };
 
 export type StateProxyRES<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateRES<ROUT, OptionNone> &
+> = StateRES<ROUT, undefined> &
   Owner<S, ROUT, SR<ROUT>> & {
-    readonly read_only: StateRES<ROUT, OptionNone>;
-    readonly read_write?: StateRESW<ROUT, OptionNone>;
+    readonly read_only: StateRES<ROUT, undefined>;
+    readonly read_write?: StateRESW<ROUT, undefined>;
   };
 
 export type StateProxyRESW<
   S,
   RIN = S extends State<infer T> ? T : never,
   ROUT = RIN,
-> = StateRESW<ROUT, OptionNone> &
+> = StateRESW<ROUT, undefined> &
   Owner<S, ROUT, SR<ROUT>> & {
-    readonly read_only: StateRES<ROUT, OptionNone>;
-    readonly read_write: StateRESW<ROUT, OptionNone>;
+    readonly read_only: StateRES<ROUT, undefined>;
+    readonly read_write: StateRESW<ROUT, undefined>;
   };
 
 //##################################################################################################################################################
@@ -205,7 +203,7 @@ export type StateProxyRESW<
 //      \_____|______/_/    \_\_____/_____/
 
 class RXXX<S extends State<RIN, any>, RIN, ROUT, RROUT extends SR<ROUT>>
-  extends StateBase<RROUT, OptionNone>
+  extends StateBase<RROUT, undefined>
   implements Owner<S, ROUT, RROUT>
 {
   constructor(
@@ -297,13 +295,13 @@ class RXXX<S extends State<RIN, any>, RIN, ROUT, RROUT extends SR<ROUT>>
     this.#write = write;
   }
   get state() {
-    return this as State<ROUT, OptionNone>;
+    return this as State<ROUT, undefined>;
   }
   get read_only() {
-    return this.read_only_view() as State<ROUT, OptionNone>;
+    return this.read_only_view() as State<ROUT, undefined>;
   }
   get read_write() {
-    return this as State<ROUT, OptionNone>;
+    return this as State<ROUT, undefined>;
   }
 
   //#Reader Context
@@ -326,9 +324,6 @@ class RXXX<S extends State<RIN, any>, RIN, ROUT, RROUT extends SR<ROUT>>
   }
   ok(): ResultInferOk<RROUT> {
     return (this.get() as ResultOk<ResultInferOk<RROUT>>).value;
-  }
-  related(): OptionNone {
-    return none();
   }
 
   //#Writer Context

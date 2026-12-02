@@ -2,7 +2,7 @@ import { define_element, input_key, type InputOptions } from "#base";
 import { IPAddress, IPVersion } from "@chocbite/ts-lib/common";
 import { window_sleep } from "#document";
 import { get_cursor_position, set_cursor_end, set_selection_all } from "#selection";
-import { err, ok, type Option, type Result } from "@chocbite/ts-lib/result";
+import { err, ok, type Result } from "@chocbite/ts-lib/result";
 import type { StateOrVal } from "@chocbite/ts-lib/state";
 import {
   FormValueWrite,
@@ -282,7 +282,7 @@ class FormIp<
     });
   }
 
-  protected state_related(_related: Option<{}>): void {}
+  protected state_related(_related: {}): void {}
 }
 define_element(FormIp);
 

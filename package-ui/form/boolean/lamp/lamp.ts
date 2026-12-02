@@ -1,5 +1,4 @@
 import { define_element, input_key, type InputOptions } from "#base";
-import type { Option } from "@chocbite/ts-lib/result";
 import type { StateOrVal } from "@chocbite/ts-lib/state";
 import type { SVGFunc } from "#svg";
 import {
@@ -91,7 +90,7 @@ class FormLamp<
     this.removeAttribute("color");
   }
 
-  protected state_related(_related: Option<{}>): void {}
+  protected state_related(_related: {}): void {}
 }
 define_element(FormLamp);
 

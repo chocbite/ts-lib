@@ -1,7 +1,15 @@
 import { sync_resolve } from "#common";
-import { none, ok, err_nice } from "#result";
-import { describe, expect, it, vi } from "vitest";
-import { state as st, type StateResult } from "..";
+import { ok, err_nice } from "#result";
+import { describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+  state as st,
+  type State,
+  type StateHelperAny,
+  type StateNumberHelperSync,
+  type StateResult,
+  type StateROS,
+  type StateROSW,
+} from "..";
 import { TEST_ERROR } from "./tests_shared";
 
 //##################################################################################################################################################
@@ -49,7 +57,7 @@ describe("State Number Min Max", async () => {
       st.n.help(ok(5), { min: st.ok(0), max: st.ok(10) }),
       true,
     );
-    const related = state_inst.related().unwrap();
+    const related = state_inst.helper;
     expect((await related.min!.read()).unwrap()).to.equal(0);
     expect((await related.max!.read()).unwrap()).to.equal(10);
   });
@@ -57,14 +65,14 @@ describe("State Number Min Max", async () => {
 describe("State Number Unit", async () => {
   it("Checking related unit", async () => {
     const state_inst = st.rosw(st.n.help(ok(5), { unit: st.ok("test") }), true);
-    const related = state_inst.related().unwrap();
+    const related = state_inst.helper;
     expect((await related.unit!.read()).unwrap()).to.equal("test");
   });
 });
 describe("State Number decimals", async () => {
   it("Checking related decimals", async () => {
     const state_inst = st.rosw(st.n.help(ok(5), { decimals: st.ok(2) }), true);
-    const related = state_inst.related().unwrap();
+    const related = state_inst.helper;
     expect((await related.decimals!.read()).unwrap()).to.equal(2);
   });
   it("Checking limiter decimals step", async () => {
@@ -207,7 +215,7 @@ describe("State String Max Len", async () => {
       st.s.help(ok("5"), { max_length: st.ok(10) }),
       true,
     );
-    const related = state_inst.related().unwrap();
+    const related = state_inst.helper;
     expect((await related.max_length!.read()).unwrap()).to.equal(10);
   });
 });
@@ -238,7 +246,7 @@ describe("State String Max Byte Len", async () => {
       st.s.help(ok("5"), { max_length_bytes: st.ok(10) }),
       true,
     );
-    const related = state_inst.related().unwrap();
+    const related = state_inst.helper;
     expect((await related.max_length_bytes!.read()).unwrap()).to.equal(10);
   });
 });
@@ -322,7 +330,6 @@ describe("Util await_value", async () => {
 describe("Custom helper", async () => {
   /**Helper written only to the public StateHelper interface*/
   const make_helper = () => ({
-    related: () => none(),
     limit: (value: number) => sync_resolve(ok(value)),
     check: (value: number) =>
       sync_resolve(value < 0 ? err_nice(TEST_ERROR, "negative") : ok(value)),
@@ -351,5 +358,60 @@ describe("Custom helper", async () => {
       st.rosw([ok(1), without_on_change], true);
     };
     expect(check).toBeTypeOf("function");
+  });
+});
+
+//##################################################################################################################################################
+//      _    _ ______ _      _____  ______ _____     ____  ______    _____ _______    _______ ______
+//     | |  | |  ____| |    |  __ \|  ____|  __ \   / __ \|  ____|  / ____|__   __|/\|__   __|  ____|
+//     | |__| | |__  | |    | |__) | |__  | |__) | | |  | | |__    | (___    | |  /  \  | |  | |__
+//     |  __  |  __| | |    |  ___/|  __| |  _  /  | |  | |  __|    \___ \   | | / /\ \ | |  |  __|
+//     | |  | | |____| |____| |    | |____| | \ \  | |__| | |       ____) |  | |/ ____ \| |  | |____
+//     |_|  |_|______|______|_|    |______|_|  \_\  \____/|_|      |_____/   |_/_/    \_\_|  |______|
+describe("The helper of a state", () => {
+  it("gives the helper a local state was made with, typed by it", () => {
+    const max = st.ok(10);
+    const number = st.rosw(st.n.help(ok(5), { max }));
+    expect(number.helper.max).toBe(max);
+    expect(st.n.is_related(number.helper)).toBe(true);
+    expectTypeOf(number.helper.max).toEqualTypeOf<State<number> | undefined>();
+  });
+
+  it("is undefined for a state without one, a local state made without, a proxy, a collected and a nested state", () => {
+    const plain = st.ok_w(1);
+    expectTypeOf(plain.helper).toEqualTypeOf<undefined>();
+    expect(plain.helper).toBeUndefined();
+    expect(plain.proxy_map((v) => v + 1).helper).toBeUndefined();
+    expect(st.c.ros(false, plain).helper).toBeUndefined();
+    expect(st.ok({ inner: plain }).nested((v) => v.inner).helper).toBeUndefined();
+  });
+
+  it("gives the helper of the state from its read only view, and of a remote state", () => {
+    const number = st.rosw(st.n.help(ok(5), { max: st.ok(10) }));
+    expect(number.read_only.helper).toBe(number.helper);
+    const remote = st.r.roaw.from<number, StateNumberHelperSync>(
+      () => {},
+      () => {},
+      () => {},
+      () => sync_resolve(ok(undefined)),
+      undefined,
+      number.helper,
+    );
+    expect(remote.helper).toBe(number.helper);
+  });
+
+  it("fits a state with a helper into the state types without one, and keeps the helper type in its own", () => {
+    const number = st.rosw(st.n.help(ok(5), { max: st.ok(10) }));
+    const any_helper: StateROSW<number> = number;
+    const as_state: State<number> = number;
+    const typed: StateROS<number, StateNumberHelperSync> = number;
+    expectTypeOf(any_helper.helper).toEqualTypeOf<StateHelperAny>();
+    expect([any_helper, as_state, typed.helper.max]).toHaveLength(3);
+    const compile_only = () => {
+      // @ts-expect-error a state without a helper is not one with a number helper
+      const wrong: StateROS<number, StateNumberHelperSync> = st.ok(1);
+      return wrong;
+    };
+    expect(compile_only).toBeTypeOf("function");
   });
 });

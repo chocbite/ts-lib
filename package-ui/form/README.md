@@ -38,7 +38,7 @@ A change that is refused, by a read only state, a setting like `max`, or the sta
 
 ### Settings from the value state
 
-Number, text and selector elements take settings like `min`, `max`, `unit`, `max_length` and `selections`. Not given, they come from the related states of the value state, like those of `state.n.help(...)`, so a setting state brings its own limits:
+Number, text and selector elements take settings like `min`, `max`, `unit`, `max_length` and `selections`. Not given, they come from the helper of the value state, like the one of `state.n.help(...)`, so a setting state brings its own limits:
 
 ```ts
 form.stepper({ value: SCALE }); //Min, max, step and unit of the scale setting

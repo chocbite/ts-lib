@@ -1,9 +1,9 @@
-import { ok, type Option } from "#result";
+import { ok } from "#result";
 import { ros } from "../local";
 import type {
   State,
   StateREA,
-  StateRelated,
+  StateHelperAny,
   StateRES,
   StateROA,
   StateROS,
@@ -20,20 +20,20 @@ import { IS } from "./is";
  * A wrapped value is read only, as there is nothing to write an initial value to*/
 export function as_state<
   T = never,
-  REL extends Option<StateRelated> = Option<{}>,
->(sov: NoInfer<T> | StateROS<T, REL>): StateROS<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+>(sov: NoInfer<T> | StateROS<T, HEL>): StateROS<T, HEL>;
 export function as_state<
   T = never,
-  REL extends Option<StateRelated> = Option<{}>,
->(sov: NoInfer<T> | StateRES<T, REL>): StateRES<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+>(sov: NoInfer<T> | StateRES<T, HEL>): StateRES<T, HEL>;
 export function as_state<
   T = never,
-  REL extends Option<StateRelated> = Option<{}>,
->(sov: NoInfer<T> | StateROA<T, REL>): StateROA<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+>(sov: NoInfer<T> | StateROA<T, HEL>): StateROA<T, HEL>;
 export function as_state<
   T = never,
-  REL extends Option<StateRelated> = Option<{}>,
->(sov: NoInfer<T> | StateREA<T, REL>): StateREA<T, REL>;
+  HEL extends StateHelperAny = StateHelperAny,
+>(sov: NoInfer<T> | StateREA<T, HEL>): StateREA<T, HEL>;
 export function as_state<T>(sov: T): StateROS<T>;
 export function as_state(sov: unknown): State<unknown, any> {
   return IS.state_of(sov) ? sov : ros(ok(sov));

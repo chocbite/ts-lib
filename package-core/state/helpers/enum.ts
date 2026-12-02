@@ -1,5 +1,5 @@
 import { sync_resolve } from "#common";
-import { err, ok, OptionSome, some, err_nice } from "#result";
+import { err, ok, err_nice } from "#result";
 import { state_errors } from "../errors";
 import type { StateResult as SR, State, StateHelperSync, StateRES } from "../types";
 import {
@@ -50,8 +50,8 @@ export interface StateEnumHelperOptions<
 export interface StateEnumHelper<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-  R extends StateRelatedBase = StateEnumRelated<L>,
-> extends StateHelperBase<SR<K>, K, OptionSome<R>> {}
+> extends StateHelperBase<SR<K>, K>,
+    StateEnumRelated<L> {}
 
 /**Options of an enum helper that checks synchronously, its list is a sync state*/
 export interface StateEnumHelperSyncOptions<
@@ -64,9 +64,8 @@ export interface StateEnumHelperSyncOptions<
 export interface StateEnumHelperSync<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-  R extends StateRelatedBase = StateEnumRelated<L>,
-> extends StateEnumHelper<L, K, R>,
-    StateHelperSync<SR<K>, K, OptionSome<R>> {}
+> extends StateEnumHelper<L, K>,
+    StateHelperSync<SR<K>, K> {}
 
 /**Only the keys of the list itself, a key every object has, like toString, is not in the list*/
 const in_list = (key: string, list: StateEnumHelperList<string>): boolean =>
@@ -89,14 +88,12 @@ function help<
   L extends StateEnumHelperList<any>,
   I extends Init<K>,
   K extends string = keyof L & string,
-  R extends StateRelatedBase = StateEnumRelated<L>,
->(init: I, options: StateEnumHelperSyncOptions<L>): [I, StateEnumHelperSync<L, K, R>];
+>(init: I, options: StateEnumHelperSyncOptions<L>): [I, StateEnumHelperSync<L, K>];
 function help<
   L extends StateEnumHelperList<any>,
   I extends Init<K>,
   K extends string = keyof L & string,
-  R extends StateRelatedBase = StateEnumRelated<L>,
->(init: I, options: StateEnumHelperOptions<L>): [I, StateEnumHelper<L, K, R>];
+>(init: I, options: StateEnumHelperOptions<L>): [I, StateEnumHelper<L, K>];
 function help(
   init: Init<string>,
   options: StateEnumHelperOptions,
@@ -107,9 +104,8 @@ function help(
 export class StateEnumHelperBase<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-  R extends StateRelatedBase = StateEnumRelated<L>,
 >
-  extends StateHelperBase<SR<K>, K, OptionSome<R>>
+  extends StateHelperBase<SR<K>, K>
   implements StateEnumRelated<L>
 {
   get [STATE_ENUM_RELATED_KEY](): true {
@@ -141,9 +137,6 @@ export class StateEnumHelperBase<
     return enum_check(value, sync_get(this.list)!);
   }
 
-  related(): OptionSome<R> {
-    return some(this as unknown as R);
-  }
 }
 
 //##################################################################################################################################################
@@ -193,14 +186,15 @@ export interface StateEnumMultiHelperSyncOptions<
 export interface StateEnumMultiHelper<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
-> extends StateHelperBase<SR<K[]>, K[], OptionSome<StateEnumMultiRelated<L>>> {}
+> extends StateHelperBase<SR<K[]>, K[]>,
+    StateEnumMultiRelated<L> {}
 
 /**An enum multi helper that also checks synchronously, what help_multi gives when its list, min and max are sync states*/
 export interface StateEnumMultiHelperSync<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
 > extends StateEnumMultiHelper<L, K>,
-    StateHelperSync<SR<K[]>, K[], OptionSome<StateEnumMultiRelated<L>>> {}
+    StateHelperSync<SR<K[]>, K[]> {}
 
 /**The results of the list, min and max, undefined for min and max not given*/
 type EnumMultiLimits = [
@@ -289,7 +283,7 @@ export class StateEnumMultiHelperBase<
   L extends StateEnumHelperList<string> = StateEnumHelperList<string>,
   K extends string = keyof L & string,
 >
-  extends StateHelperBase<SR<K[]>, K[], OptionSome<StateEnumMultiRelated<L>>>
+  extends StateHelperBase<SR<K[]>, K[]>
   implements StateEnumMultiRelated<L>
 {
   get [STATE_ENUM_MULTI_RELATED_KEY](): true {
@@ -334,9 +328,6 @@ export class StateEnumMultiHelperBase<
     return enum_multi_check(value, this.#get());
   }
 
-  related(): OptionSome<StateEnumMultiRelated<L>> {
-    return some(this);
-  }
 }
 
 export const ENUM = {

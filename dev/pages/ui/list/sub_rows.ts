@@ -65,9 +65,7 @@ const word = (i: number) => WORDS[i % WORDS.length];
               text: "Add sub row",
               icon: material_add_to_queue_rounded,
               //Locked at four sub rows
-              access: sub_rows
-                .related()
-                .value.length.proxy_map((len) =>
+              access: sub_rows.helper.length.proxy_map((len) =>
                   len >= 4 ? AccessTypes.Read : AccessTypes.Write,
                 ).state,
               on_add: () => sub_rows.write(state.a.write.push(item * 10 + 9)),
